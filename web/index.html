@@ -1,0 +1,2687 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FTB Quests 任务书高保真渲染与编辑器</title>
+  <style>
+    :root {
+      --bg-main: #141518;
+      --bg-sidebar: #1a1c22;
+      --bg-sidebar-group: #23262f;
+      --bg-card: #282b34;
+      --bg-hover: #333742;
+      --accent: #5c85ff;
+      --accent-gold: #f5a623;
+      --accent-green: #52c41a;
+      --accent-red: #ff4d4f;
+      --text-main: #f0f2f5;
+      --text-sub: #9ba1b0;
+      --border-color: #383c48;
+      --node-bg: #2a2c35;
+      --node-border: #4d5162;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg-main);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+      user-select: none;
+    }
+    /* 侧边栏 */
+    #sidebar {
+      width: 320px;
+      min-width: 320px;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      z-index: 10;
+    }
+    .sidebar-header {
+      padding: 16px;
+      border-bottom: 1px solid var(--border-color);
+      background: #1e2027;
+    }
+    .sidebar-header h2 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sidebar-header .sub {
+      font-size: 12px;
+      color: var(--text-sub);
+      margin-top: 4px;
+    }
+    .chapter-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 0;
+    }
+    .group-header {
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent-gold);
+      background: var(--bg-sidebar-group);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 4px;
+    }
+    .group-header:hover { background: #2b2e38; }
+    .chapter-item {
+      padding: 10px 16px 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      font-size: 13px;
+      border-left: 3px solid transparent;
+      transition: all 0.15s;
+    }
+    .chapter-item:hover { background: var(--bg-hover); }
+    .chapter-item.active {
+      background: #252a38;
+      border-left-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .chapter-tag {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #363945;
+      color: var(--text-sub);
+    }
+    .chapter-tag.addon {
+      background: #4a3418;
+      color: #ffb84d;
+      border: 1px solid #7c5825;
+    }
+    /* 主视口 */
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      height: 100vh;
+      overflow: hidden;
+    }
+    /* 顶部工具栏 */
+    #toolbar {
+      height: 52px;
+      background: #1c1e24;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      z-index: 20;
+      gap: 12px;
+    }
+    .tool-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s;
+    }
+    .btn:hover { background: var(--bg-hover); border-color: #555a6d; }
+    .btn.primary { background: #2f54eb; border-color: #4068ff; color: #fff; }
+    .btn.primary:hover { background: #4068ff; }
+    .btn.success { background: #237804; border-color: #389e0d; color: #fff; }
+    .btn.success:hover { background: #389e0d; }
+    .btn.danger { background: #a8071a; border-color: #cf1322; color: #fff; }
+    .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .select-dropdown {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      outline: none;
+      cursor: pointer;
+    }
+    /* 对齐浮动工具条 */
+    #align-bar {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      background: #252833;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid #484e63;
+    }
+    #align-bar.visible { display: flex; }
+    .align-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: #c0c6d8;
+      padding: 4px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .align-btn:hover { background: #393e4f; color: #fff; border-color: #565d75; }
+    /* 画布区域 */
+    #canvas-container {
+      flex: 1;
+      position: relative;
+      background: #111215;
+      overflow: hidden;
+      cursor: grab;
+    }
+    #canvas-container.grabbing { cursor: grabbing; }
+    #canvas-container.selecting { cursor: crosshair; }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* 状态栏 */
+    #statusbar {
+      position: absolute;
+      bottom: 12px;
+      left: 16px;
+      background: rgba(22, 24, 30, 0.85);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border-color);
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 11px;
+      color: var(--text-sub);
+      display: flex;
+      gap: 16px;
+      z-index: 15;
+      pointer-events: none;
+    }
+    #statusbar span b { color: #fff; }
+    /* 任务详情抽屉/模态窗 */
+    #modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.65);
+      backdrop-filter: blur(4px);
+      z-index: 100;
+      justify-content: center;
+      align-items: center;
+    }
+    #modal-overlay.open { display: flex; }
+    .quest-modal {
+      width: 640px;
+      max-width: 90vw;
+      max-height: 85vh;
+      background: #1e2028;
+      border: 1px solid #4a5064;
+      border-radius: 12px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.6);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: modalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes modalFadeIn {
+      from { transform: scale(0.95); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .modal-header {
+      padding: 16px 20px;
+      background: #252834;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-header .title-area h3 {
+      font-size: 17px;
+      color: #fff;
+    }
+    .modal-header .title-area .sub {
+      font-size: 13px;
+      color: var(--accent-gold);
+      margin-top: 3px;
+    }
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: var(--text-sub);
+      font-size: 20px;
+      cursor: pointer;
+      padding: 4px;
+    }
+    .modal-close:hover { color: #fff; }
+    .modal-body {
+      padding: 20px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .desc-box {
+      background: #16171d;
+      border: 1px solid #2d313d;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 13px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      color: #d1d5db;
+    }
+    .page-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--text-sub);
+    }
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #9ba1b0;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+    .item-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .item-pill {
+      background: #252936;
+      border: 1px solid #3d4253;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .item-pill .info { display: flex; align-items: center; gap: 8px; }
+    .badge {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #394056;
+      color: #abb3ca;
+    }
+    /* Minecraft 格式化色彩模拟 */
+    .mc-0 { color: #000000; }
+    .mc-1 { color: #0000aa; }
+    .mc-2 { color: #00aa00; }
+    .mc-3 { color: #00aaaa; }
+    .mc-4 { color: #aa0000; }
+    .mc-5 { color: #aa00aa; }
+    .mc-6 { color: #ffaa00; }
+    .mc-7 { color: #aaaaaa; }
+    .mc-8 { color: #555555; }
+    .mc-9 { color: #5555ff; }
+    .mc-a { color: #55ff55; }
+    .mc-b { color: #55ffff; }
+    .mc-c { color: #ff5555; }
+    .mc-d { color: #ff55ff; }
+    .mc-e { color: #ffff55; }
+    .mc-f { color: #ffffff; }
+    .mc-l { font-weight: bold; }
+    .mc-m { text-decoration: line-through; }
+    .mc-n { text-decoration: underline; }
+    .mc-o { font-style: italic; }
+    .mc-r { color: var(--text-main); font-weight: normal; font-style: normal; text-decoration: none; }
+    /* 提示 Toast */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #242938;
+      border: 1px solid #49526d;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      font-size: 13px;
+      z-index: 200;
+      display: none;
+      animation: toastIn 0.2s ease;
+    }
+    @keyframes toastIn { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    /* 奖励表管理模态框 */
+    #rt-modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.72);
+      backdrop-filter: blur(5px);
+      z-index: 120;
+      justify-content: center;
+      align-items: center;
+    }
+    #rt-modal-overlay.open { display: flex; }
+    .reward-modal {
+      width: 1040px;
+      max-width: 95vw;
+      height: 780px;
+      max-height: 90vh;
+      background: #1b1c23;
+      border: 1px solid #484e63;
+      border-radius: 12px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: modalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .reward-modal-body {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+    .rt-sidebar {
+      width: 300px;
+      min-width: 300px;
+      background: #15161b;
+      border-right: 1px solid var(--border-color);
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .rt-item {
+      padding: 10px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: all 0.15s;
+    }
+    .rt-item:hover { background: #232632; }
+    .rt-item.active { background: #262e44; border-color: var(--accent); }
+    .rt-item-icon {
+      width: 34px;
+      height: 34px;
+      background: #101114;
+      border-radius: 6px;
+      border: 1px solid #363a48;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .rt-item-icon img { width: 24px; height: 24px; image-rendering: pixelated; }
+    .rt-item-info { flex: 1; min-width: 0; }
+    .rt-item-title { font-size: 13px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rt-item-sub { font-size: 11px; color: var(--text-sub); display: flex; justify-content: space-between; margin-top: 3px; }
+    .rt-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 18px 24px;
+      background: #1b1c23;
+    }
+    .rt-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-color);
+      gap: 12px;
+    }
+    .rt-pool-scroll {
+      flex: 1;
+      overflow-y: auto;
+      border: 1px solid #2d313f;
+      border-radius: 8px;
+      background: #14151a;
+    }
+    .rt-pool-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .rt-pool-table th {
+      text-align: left;
+      padding: 10px 12px;
+      background: #1e2029;
+      color: var(--text-sub);
+      font-weight: 600;
+      border-bottom: 1px solid var(--border-color);
+      position: sticky;
+      top: 0;
+      z-index: 5;
+    }
+    .rt-pool-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #232631;
+      vertical-align: middle;
+    }
+    .rt-pool-table tr:hover td {
+      background: rgba(255,255,255,0.02);
+    }
+    .rt-input {
+      background: #111216;
+      border: 1px solid #3d4253;
+      color: #fff;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .rt-input:focus { border-color: var(--accent); outline: none; }
+    .rt-weight-bar {
+      height: 4px;
+      border-radius: 2px;
+      background: #252836;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    /* FTB Quests 原版风格右键菜单 */
+    .ftb-context-menu {
+      display: none;
+      position: fixed;
+      background: #181920;
+      border: 1px solid #3d4355;
+      border-radius: 6px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+      z-index: 150;
+      font-size: 12px;
+      color: #e0e4f0;
+      user-select: none;
+      min-width: 175px;
+      overflow: hidden;
+    }
+    .ftb-menu-header {
+      padding: 8px 14px;
+      font-weight: 700;
+      font-size: 13px;
+      color: #fff;
+      border-bottom: 1px solid #333847;
+      background: #1f222c;
+      text-align: center;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      max-width: 250px;
+    }
+    .ftb-menu-item {
+      padding: 7px 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: background 0.1s;
+      white-space: nowrap;
+    }
+    .ftb-menu-item:hover {
+      background: #2b3040;
+      color: #5c85ff;
+    }
+    .ftb-menu-item.danger:hover {
+      background: #44181d;
+      color: #ff5c6c;
+    }
+    .ftb-menu-item .icon {
+      width: 16px;
+      text-align: center;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    /* 双栏画布右键菜单 */
+    .ftb-canvas-menu {
+      display: none;
+      position: fixed;
+      background: #181920;
+      border: 1px solid #3d4355;
+      border-radius: 6px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75);
+      z-index: 150;
+      font-size: 12px;
+      color: #e0e4f0;
+      user-select: none;
+      overflow: hidden;
+      flex-direction: row;
+    }
+    .ftb-canvas-col {
+      width: 165px;
+      display: flex;
+      flex-direction: column;
+    }
+    .ftb-canvas-col:first-child {
+      border-right: 1px solid #2e3342;
+    }
+    /* 描述框 FTB 网格质感 */
+    .desc-box {
+      background-color: #14151a;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+      background-size: 16px 16px;
+      border: 1px solid #2d313d;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 13px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      color: #d1d5db;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 左侧章节导航栏 -->
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 id="pack-title">📖 FTB 任务书编辑器</h2>
+      </div>
+      <div class="sub" id="pack-subtitle">正在读取整合包...</div>
+    </div>
+    <div style="padding: 8px 12px; border-bottom: 1px solid var(--border-color); background: #16171d;">
+      <input type="text" id="chapter-search" placeholder="🔍 快速搜索章节..." style="width:100%; background:var(--bg-card); border:1px solid var(--border-color); color:var(--text-main); padding:6px 10px; border-radius:6px; font-size:12px; outline:none;" />
+    </div>
+    <div class="chapter-list" id="chapter-list-container">
+      <!-- 动态加载章节与分组 -->
+    </div>
+  </aside>
+
+  <!-- 主视口与画布 -->
+  <main id="main">
+    <!-- 顶部工具栏 -->
+    <header id="toolbar">
+      <div class="tool-group">
+        <!-- 章节分组过滤 -->
+        <span style="font-size:12px; color:var(--text-sub);">章节分组:</span>
+        <select id="group-filter" class="select-dropdown">
+          <option value="all">🌐 全部章节分组</option>
+        </select>
+
+        <span style="border-left: 1px solid var(--border-color); height: 20px; margin: 0 4px;"></span>
+
+        <!-- 网格吸附模式 (老哥痛点: 网格对齐) -->
+        <span style="font-size:12px; color:var(--text-sub);">网格吸附:</span>
+        <select id="grid-snap-select" class="select-dropdown">
+          <option value="0.5">0.5d (FTB 原版规范)</option>
+          <option value="1.0">1.0d (粗网格)</option>
+          <option value="0.25">0.25d (精细网格)</option>
+          <option value="0">自由无吸附</option>
+        </select>
+      </div>
+
+      <!-- 选中节点时的对齐工具栏 (老哥痛点: 解决脑溢血一键对齐) -->
+      <div id="align-bar">
+        <span style="font-size:11px; color:#ffb84d; margin-right:4px;">已选 <b id="selected-count">0</b> 任务:</span>
+        <button class="align-btn" onclick="alignSelected('left')" title="左对齐 (对齐最左 X)">⬅️ 左对齐</button>
+        <button class="align-btn" onclick="alignSelected('center_x')" title="水平居中对齐">⬌ 水平居中</button>
+        <button class="align-btn" onclick="alignSelected('right')" title="右对齐 (对齐最右 X)">➡️ 右对齐</button>
+        <span style="border-left: 1px solid #484e63; height: 14px; margin: 0 2px;"></span>
+        <button class="align-btn" onclick="alignSelected('top')" title="顶对齐 (对齐最上 Y)">⬆️ 顶对齐</button>
+        <button class="align-btn" onclick="alignSelected('center_y')" title="垂直居中对齐">⬍ 垂直居中</button>
+        <button class="align-btn" onclick="alignSelected('bottom')" title="底对齐 (对齐最下 Y)">⬇️ 底对齐</button>
+        <span style="border-left: 1px solid #484e63; height: 14px; margin: 0 2px;"></span>
+        <button class="align-btn" onclick="alignSelected('distribute_h')" title="水平等间距分布">⏸️ 水平分布</button>
+        <button class="align-btn" onclick="alignSelected('distribute_v')" title="垂直等间距分布">⑊ 垂直分布</button>
+      </div>
+
+      <div class="tool-group">
+        <button class="btn" onclick="openSwitchPackModal()" title="切换到其他整合包目录">📂 切换整合包</button>
+        <button class="btn" onclick="openRewardTablesModal()" title="查看与编辑全包奖励表 (Reward Tables)">🎁 奖励表管理</button>
+        <button class="btn" onclick="resetView()" title="重置画布视角">🎯 居中归位</button>
+        <button class="btn" onclick="exportChapterImage()" title="导出当前章节高清渲染图 (PNG，并自动保存至 exports/ 子目录)">📷 导出章节图</button>
+        <button class="btn" onclick="exportStandaloneHTML()" title="打包全量任务与贴图为单文件离线 HTML 预览 (保存至 exports/)">📦 导出离线预览</button>
+        <button class="btn success" onclick="saveChanges()" title="将改动写回 SNBT 文件">💾 保存到文件</button>
+        <button class="btn" onclick="loadAllData()" title="从磁盘重新加载">🔄 刷新</button>
+      </div>
+    </header>
+
+    <!-- 画布区域 -->
+    <div id="canvas-container">
+      <canvas id="quest-canvas"></canvas>
+
+      <!-- 底部状态指示条 (FTB 原版规范布局) -->
+      <div id="statusbar">
+        <span>Cursor: <b id="stat-coord">[+0.00, +0.00]</b></span>
+        <span>Selected: <b id="stat-selected">0 / 0</b></span>
+        <span>Center: <b id="stat-center">[0.00, 0.00]</b></span>
+        <span>Zoom: <b id="stat-zoom">100%</b></span>
+      </div>
+    </div>
+  </main>
+
+  <!-- 节点右键菜单 (Node Context Menu) -->
+  <div id="node-context-menu" class="ftb-context-menu">
+    <div class="ftb-menu-header" id="node-menu-title">任务标题</div>
+    <div class="ftb-menu-item" onclick="handleNodeMenu('edit')"><span class="icon">⚙️</span> 编辑属性 (Edit)</div>
+    <div class="ftb-menu-item" onclick="handleNodeMenu('copy_id')"><span class="icon">📋</span> 复制 ID (Copy ID)</div>
+    <div class="ftb-menu-item" onclick="handleNodeMenu('link')"><span class="icon">🔗</span> 连线 / 依赖关系</div>
+    <div class="ftb-menu-item" onclick="handleNodeMenu('toggle_hide')"><span class="icon">👁️</span> 切换隐藏状态</div>
+    <div class="ftb-menu-item" onclick="handleNodeMenu('complete')"><span class="icon">✅</span> 预览完成状态</div>
+    <div style="border-top: 1px solid #2d3240; margin: 4px 0;"></div>
+    <div class="ftb-menu-item danger" onclick="handleNodeMenu('delete')"><span class="icon">⛔</span> 删除任务 (Delete)</div>
+  </div>
+
+  <!-- 画布右键双栏菜单 (Canvas Context Menu) -->
+  <div id="canvas-context-menu" class="ftb-canvas-menu">
+    <div class="ftb-canvas-col">
+      <div class="ftb-menu-item" style="color:#52c41a; font-weight:700;"><span class="icon">➕</span> 添加任务</div>
+      <div class="ftb-menu-item" onclick="handleCanvasMenu('item')"><span class="icon">📦</span> 物品任务 (Item)</div>
+      <div class="ftb-menu-item" onclick="handleCanvasMenu('custom')"><span class="icon">🔮</span> 自定义任务 (Custom)</div>
+      <div class="ftb-menu-item" onclick="handleCanvasMenu('checkmark')"><span class="icon">✔️</span> 检查标记 (Checkmark)</div>
+      <div class="ftb-menu-item" onclick="handleCanvasMenu('waypoint')"><span class="icon">🔷</span> 辅助点 (Link)</div>
+      <div class="ftb-menu-item" onclick="handleCanvasMenu('image')"><span class="icon">🖼️</span> 章节大图 (Image)</div>
+    </div>
+    <div class="ftb-canvas-col">
+      <div class="ftb-menu-item" onclick="handleCanvasMenu('kill')"><span class="icon">🗡️</span> 击杀实体 (Kill)</div>
+      <div class="ftb-menu-item" onclick="handleCanvasMenu('advancement')"><span class="icon">📜</span> 进度任务 (Advancement)</div>
+      <div class="ftb-menu-item" onclick="handleCanvasMenu('location')"><span class="icon">🧭</span> 坐标任务 (Location)</div>
+      <div class="ftb-menu-item" onclick="handleCanvasMenu('structure')"><span class="icon">🏛️</span> 发现结构 (Structure)</div>
+      <div class="ftb-menu-item" onclick="handleCanvasMenu('stage')"><span class="icon">⭐</span> 游戏阶段 (Stage)</div>
+      <div class="ftb-menu-item" onclick="handleCanvasMenu('energy')"><span class="icon">⚡</span> Forge能量 (FE)</div>
+    </div>
+  </div>
+
+  <!-- 任务详情弹窗 -->
+  <div id="modal-overlay" onclick="closeModal(event)">
+    <div class="quest-modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <div class="title-area">
+          <h3 id="modal-title">任务标题</h3>
+          <div class="sub" id="modal-subtitle">任务副标题</div>
+        </div>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <div class="section-title">图鉴与剧情描述</div>
+          <div class="desc-box" id="modal-desc">无描述</div>
+          <div class="page-nav" id="modal-page-nav" style="display:none;">
+            <button class="btn" onclick="changeDescPage(-1)">上一页</button>
+            <span id="page-indicator">第 1 / 1 页</span>
+            <button class="btn" onclick="changeDescPage(1)">下一页</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-title">任务目标 (Tasks)</div>
+          <div class="item-list" id="modal-tasks"></div>
+        </div>
+
+        <div>
+          <div class="section-title">通关奖励 (Rewards)</div>
+          <div class="item-list" id="modal-rewards"></div>
+        </div>
+
+        <div>
+          <div class="section-title">依赖前置任务</div>
+          <div class="item-list" id="modal-dependencies"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 切换整合包弹窗 (Switch Pack Modal) -->
+  <div id="switch-pack-modal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.72); backdrop-filter:blur(5px); z-index:160; justify-content:center; align-items:center;" onclick="closeSwitchPackModal(event)">
+    <div class="quest-modal" style="width:600px; max-height:80vh;" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <div class="title-area">
+          <h3 id="switch-pack-modal-title">📂 切换整合包 (Switch Modpack)</h3>
+          <div class="sub">输入或粘贴任意整合包目录，实时重载任务书与材质提取引擎</div>
+        </div>
+        <button class="modal-close" onclick="closeSwitchPackModal()">&times;</button>
+      </div>
+      <div class="modal-body" style="gap:14px;">
+        <div style="font-size:12px; color:var(--text-sub); background:#15161b; padding:10px 12px; border-radius:6px; border:1px solid #2d313d;">
+          当前激活整合包: <b id="current-pack-display" style="color:#5c85ff;">加载中...</b>
+        </div>
+        <div>
+          <label style="font-size:12px; font-weight:600; color:#e0e4f0; display:block; margin-bottom:6px;">目标整合包根目录或版本目录路径:</label>
+          <input type="text" id="switch-pack-input" placeholder="例如: E:\McPack\Packmaking\测试安装\.minecraft\versions\愚者" style="width:100%; background:#14151a; border:1px solid #3d4355; color:#fff; padding:10px 12px; border-radius:6px; font-size:13px; font-family:monospace; outline:none;" />
+          <div style="font-size:11px; color:#8c92a5; margin-top:6px; line-height:1.5;">
+            💡 <b>自适应提示</b>: 支持输入包含 <code>mods/</code> 或 <code>config/</code> 的整合包根目录、PCL/HMCL/Prism 独立版本隔离目录，或直接粘贴 <code>config/ftbquests/quests</code> 文件夹路径。
+          </div>
+        </div>
+        <div id="switch-pack-status" style="font-size:12px; color:#ff4d4f; min-height:18px;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
+          <button class="btn" onclick="closeSwitchPackModal()">取消</button>
+          <button class="btn primary" id="btn-do-switch" onclick="submitSwitchPack()">🚀 确认切换</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 奖励表管理器弹窗 (Reward Tables) -->
+  <div id="rt-modal-overlay" onclick="closeRewardTablesModal(event)">
+    <div class="reward-modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <div class="title-area">
+          <h3 id="rt-modal-title">🎁 FTB Quests 奖励表与奖池管理器</h3>
+          <div class="sub">全包 10 组独立奖励池 · 权重与概率计算 · 支持实时增删改查与写回</div>
+        </div>
+        <button class="modal-close" onclick="closeRewardTablesModal()">&times;</button>
+      </div>
+      <div class="reward-modal-body">
+        <!-- 左侧奖励表目录 -->
+        <div class="rt-sidebar" id="rt-sidebar-list">
+          <!-- 动态加载奖励表项 -->
+        </div>
+        <!-- 右侧奖池明细与编辑 -->
+        <div class="rt-content" id="rt-content-panel">
+          <div style="color:var(--text-sub); text-align:center; margin-top:80px;">请在左侧选择一张奖励表查看奖池</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast">保存成功</div>
+
+  <script>
+    // =========================================================================
+    // 数据模型与状态
+    // =========================================================================
+    let allData = {
+      groups: [],
+      chapters: {},
+      reward_tables: {}
+    };
+
+    let currentChapterKey = null;
+    let quests = []; // 当前章节任务列表
+    let selectedQuestIds = new Set();
+    let hoveredQuest = null;
+    let isDraggingNode = false;
+    let isBoxSelecting = false;
+    let boxSelectStart = { x: 0, y: 0 };
+    let boxSelectCurrent = { x: 0, y: 0 };
+
+    // 视口平移与缩放矩阵
+    let zoom = 1.0;
+    let panX = 0;
+    let panY = 0;
+    let isPanning = false;
+    let lastMousePos = { x: 0, y: 0 };
+
+    // 任务详情分页
+    let currentDescPages = [];
+    let currentDescPageIndex = 0;
+
+    // 画布与渲染上下文
+    const canvas = document.getElementById('quest-canvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('canvas-container');
+
+    // 缩放基准配置 (与 FTB Quests 源码对齐)
+    const BASE_QUEST_SIZE = 40; // 节点基础像素尺寸
+    const GRID_SPACING = 32;   // 坐标轴间距
+
+    // =========================================================================
+    // 贴图纹理资源管理与缓存引擎 (Texture & Shape Cache)
+    // =========================================================================
+    const APP_BUILD_ID = Date.now();
+    const textureImageCache = new Map();
+    let pendingTextureRenders = false;
+
+    function getTextureSrc(itemOrId) {
+      if (!itemOrId) return '';
+      if (typeof itemOrId === 'object') itemOrId = itemOrId.id || '';
+      if (window.EMBEDDED_TEXTURES && window.EMBEDDED_TEXTURES[`tex:${itemOrId}`]) {
+        return window.EMBEDDED_TEXTURES[`tex:${itemOrId}`];
+      }
+      return `/api/texture?id=${encodeURIComponent(itemOrId)}&_t=${APP_BUILD_ID}`;
+    }
+
+    function getTexture(url, fallbackKey) {
+      if (!url && !fallbackKey) return null;
+
+      // 1. 优先查离线内嵌贴图
+      if (window.EMBEDDED_TEXTURES && fallbackKey && window.EMBEDDED_TEXTURES[fallbackKey]) {
+        url = window.EMBEDDED_TEXTURES[fallbackKey];
+      }
+
+      if (!url) return null;
+
+      if (textureImageCache.has(url)) {
+        return textureImageCache.get(url);
+      }
+
+      // 未缓存，发起异步加载
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = url;
+      img.onload = () => {
+        textureImageCache.set(url, img);
+        if (!pendingTextureRenders) {
+          pendingTextureRenders = true;
+          requestAnimationFrame(() => {
+            pendingTextureRenders = false;
+            render();
+          });
+        }
+      };
+      img.onerror = () => {
+        textureImageCache.set(url, null);
+      };
+      textureImageCache.set(url, null);
+      return null;
+    }
+
+    // =========================================================================
+    // 初始化与网络加载
+    // =========================================================================
+    function resizeCanvas() {
+      canvas.width = container.clientWidth * window.devicePixelRatio;
+      canvas.height = container.clientHeight * window.devicePixelRatio;
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+      render();
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    function updatePackDisplay() {
+      if (!allData) return;
+      const packName = allData.pack_name || 'FTB Quests';
+      const totalQuests = allData.quests_count != null ? allData.quests_count : sumQuestsCount();
+      const chaptersCount = allData.chapters_count || Object.keys(allData.chapters || {}).length;
+      document.title = `FTB Quests 任务书编辑器 - 《${packName}》`;
+      const titleEl = document.getElementById('pack-title');
+      if (titleEl) titleEl.innerText = `📖 ${packName}`;
+      const subEl = document.getElementById('pack-subtitle');
+      if (subEl) subEl.innerText = `${chaptersCount} 章节 · ${totalQuests} 任务 · ${(allData.groups || []).length} 分组`;
+
+      const curPackDisplay = document.getElementById('current-pack-display');
+      if (curPackDisplay) {
+        curPackDisplay.innerText = `《${packName}》 (${allData.pack_path || ''})`;
+      }
+
+      populateGroupFilter();
+    }
+
+    function sumQuestsCount() {
+      if (!allData || !allData.chapters) return 0;
+      let cnt = 0;
+      Object.values(allData.chapters).forEach(c => {
+        cnt += (c.quests || []).length;
+      });
+      return cnt;
+    }
+
+    function populateGroupFilter() {
+      const select = document.getElementById('group-filter');
+      if (!select || !allData || !allData.groups) return;
+      const curVal = select.value;
+      select.innerHTML = '<option value="all">🌐 全部章节分组</option>';
+
+      allData.groups.forEach(g => {
+        const opt = document.createElement('option');
+        opt.value = g.id;
+        opt.textContent = `📁 ${stripColorCodes(g.title || g.id)}`;
+        select.appendChild(opt);
+      });
+
+      // 检查是否有未分组章节
+      let hasUngrouped = false;
+      Object.values(allData.chapters || {}).forEach(ch => {
+        if (!ch.group) hasUngrouped = true;
+      });
+      if (hasUngrouped) {
+        const opt = document.createElement('option');
+        opt.value = 'default';
+        opt.textContent = '📂 未分组章节';
+        select.appendChild(opt);
+      }
+
+      if (curVal && Array.from(select.options).some(o => o.value === curVal)) {
+        select.value = curVal;
+      }
+    }
+
+    async function loadAllData() {
+      try {
+        const resp = await fetch('/api/quests');
+        if (!resp.ok) throw new Error('API 请求失败');
+        allData = await resp.json();
+        updatePackDisplay();
+        renderSidebar();
+
+        // 预先就绪奖励表数据
+        if (allData.reward_tables) {
+          rewardTablesSummary = parseRewardTablesFromData(allData.reward_tables);
+        }
+
+        // 默认激活第一个有任务的章节
+        if (!currentChapterKey || !allData.chapters[currentChapterKey]) {
+          const keys = Object.keys(allData.chapters);
+          const firstValid = keys.find(k => (allData.chapters[k].quests || []).length > 0) || keys[0];
+          if (firstValid) selectChapter(firstValid);
+        } else {
+          selectChapter(currentChapterKey);
+        }
+        showToast(`任务书已就绪: 《${allData.pack_name}》`);
+      } catch (e) {
+        console.error('加载失败，使用内嵌示例或等待重试:', e);
+      }
+    }
+
+    // =========================================================================
+    // 侧边栏与动态分组/搜索过滤器
+    // =========================================================================
+    function renderSidebar() {
+      const sidebarContainer = document.getElementById('chapter-list-container');
+      if (!sidebarContainer || !allData || !allData.chapters) return;
+      sidebarContainer.innerHTML = '';
+
+      const groupFilter = document.getElementById('group-filter');
+      const filterVal = groupFilter ? groupFilter.value : 'all';
+
+      const searchInput = document.getElementById('chapter-search');
+      const searchKeyword = searchInput ? searchInput.value.trim().toLowerCase() : '';
+
+      // 按原生 chapter_groups 整理章节
+      const grouped = {};
+      (allData.groups || []).forEach(g => { grouped[g.id] = { title: g.title, chapters: [] }; });
+      grouped['default'] = { title: '未分组章节', chapters: [] };
+
+      Object.entries(allData.chapters).forEach(([key, ch]) => {
+        const gid = ch.group || 'default';
+        if (filterVal !== 'all' && gid !== filterVal) return;
+
+        if (searchKeyword) {
+          const rawTitle = (ch.title || ch._filename || '').toLowerCase();
+          const cleanTitle = stripColorCodes(rawTitle).toLowerCase();
+          if (!cleanTitle.includes(searchKeyword) && !ch._filename.toLowerCase().includes(searchKeyword)) {
+            return;
+          }
+        }
+
+        if (!grouped[gid]) grouped[gid] = { title: ch._group_title || '未分组', chapters: [] };
+        grouped[gid].chapters.push(ch);
+      });
+
+      // 渲染分组与章节
+      let totalVisible = 0;
+      Object.entries(grouped).forEach(([gid, g]) => {
+        if (!g.chapters || g.chapters.length === 0) return;
+        totalVisible += g.chapters.length;
+
+        const groupHeader = document.createElement('div');
+        groupHeader.className = 'group-header';
+        groupHeader.innerHTML = `<span>${formatMinecraftText(g.title)}</span><span style="font-size:11px; color:var(--text-sub);">${g.chapters.length} 篇</span>`;
+        sidebarContainer.appendChild(groupHeader);
+
+        g.chapters.forEach(ch => {
+          const item = document.createElement('div');
+          item.className = 'chapter-item' + (ch._filename === currentChapterKey ? ' active' : '');
+          const qCount = (ch.quests || []).length;
+
+          item.innerHTML = `
+            <span style="display:flex; align-items:center; gap:6px; min-width:0; overflow:hidden;">
+              <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${formatMinecraftText(ch.title || ch._filename)}</span>
+            </span>
+            <span class="chapter-tag">${qCount} 任务</span>
+          `;
+          item.onclick = () => selectChapter(ch._filename);
+          sidebarContainer.appendChild(item);
+        });
+      });
+
+      if (totalVisible === 0) {
+        sidebarContainer.innerHTML = '<div style="padding:24px 16px; text-align:center; color:var(--text-sub); font-size:12px;">无匹配章节</div>';
+      }
+    }
+
+    // 绑定分组切换与搜索过滤
+    const groupFilterEl = document.getElementById('group-filter');
+    if (groupFilterEl) {
+      groupFilterEl.addEventListener('change', () => {
+        renderSidebar();
+      });
+    }
+
+    const chapterSearchEl = document.getElementById('chapter-search');
+    if (chapterSearchEl) {
+      chapterSearchEl.addEventListener('input', () => {
+        renderSidebar();
+      });
+    }
+
+    // =========================================================================
+    // 切换整合包交互逻辑 (Switch Pack Modal)
+    // =========================================================================
+    function openSwitchPackModal() {
+      const modal = document.getElementById('switch-pack-modal');
+      if (modal) {
+        modal.style.display = 'flex';
+        const input = document.getElementById('switch-pack-input');
+        if (input) {
+          input.value = allData && allData.pack_path ? allData.pack_path : '';
+          setTimeout(() => input.focus(), 50);
+        }
+        const statusEl = document.getElementById('switch-pack-status');
+        if (statusEl) statusEl.innerText = '';
+      }
+    }
+
+    function closeSwitchPackModal(e) {
+      if (e && e.target !== e.currentTarget && e.target.className !== 'modal-close') return;
+      const modal = document.getElementById('switch-pack-modal');
+      if (modal) modal.style.display = 'none';
+    }
+
+    async function submitSwitchPack() {
+      const input = document.getElementById('switch-pack-input');
+      const statusEl = document.getElementById('switch-pack-status');
+      const btn = document.getElementById('btn-do-switch');
+      if (!input || !statusEl) return;
+      const targetPath = input.value.trim();
+      if (!targetPath) {
+        statusEl.style.color = '#ff4d4f';
+        statusEl.innerText = '请输入有效的整合包路径';
+        return;
+      }
+
+      statusEl.style.color = '#5c85ff';
+      statusEl.innerText = '正在读取与索引目标整合包任务及材质...';
+      if (btn) btn.disabled = true;
+
+      try {
+        const resp = await fetch('/api/switch_pack', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pack_path: targetPath })
+        });
+        const res = await resp.json();
+        if (res.success) {
+          textureImageCache.clear();
+          currentChapterKey = null;
+          await loadAllData();
+          closeSwitchPackModal();
+          showToast(`已成功切换至整合包: 《${res.pack_name}》 (${res.chapters_count} 章节, ${res.quests_count} 任务)`);
+        } else {
+          statusEl.style.color = '#ff4d4f';
+          statusEl.innerText = res.error || '切换失败';
+        }
+      } catch (err) {
+        statusEl.style.color = '#ff4d4f';
+        statusEl.innerText = '网络请求异常: ' + err.message;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function selectChapter(key) {
+      currentChapterKey = key;
+      const ch = allData.chapters[key];
+      if (!ch) return;
+
+      quests = ch.quests || [];
+      selectedQuestIds.clear();
+      updateAlignBar();
+
+      document.getElementById('stat-chapter').innerText = stripColorCodes(ch.title || ch._filename);
+      document.getElementById('stat-count').innerText = quests.length;
+
+      renderSidebar();
+      resetView();
+    }
+
+    // =========================================================================
+    // 画布坐标转换与计算
+    // =========================================================================
+    function worldToScreen(wx, wy) {
+      return {
+        x: (wx * GRID_SPACING) * zoom + panX + (container.clientWidth / 2),
+        y: (wy * GRID_SPACING) * zoom + panY + (container.clientHeight / 2)
+      };
+    }
+
+    function screenToWorld(sx, sy) {
+      return {
+        x: ((sx - panX - (container.clientWidth / 2)) / zoom) / GRID_SPACING,
+        y: ((sy - panY - (container.clientHeight / 2)) / zoom) / GRID_SPACING
+      };
+    }
+
+    function resetView() {
+      if (quests.length === 0) {
+        zoom = 1.0; panX = 0; panY = 0;
+        render();
+        return;
+      }
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      quests.forEach(q => {
+        const qx = parseFloat(q.x || 0);
+        const qy = parseFloat(q.y || 0);
+        minX = Math.min(minX, qx); maxX = Math.max(maxX, qx);
+        minY = Math.min(minY, qy); maxY = Math.max(maxY, qy);
+      });
+      const midX = (minX + maxX) / 2;
+      const midY = (minY + maxY) / 2;
+      panX = -midX * GRID_SPACING * zoom;
+      panY = -midY * GRID_SPACING * zoom;
+      render();
+    }
+
+    // =========================================================================
+    // =========================================================================
+    // 核心渲染循环 (Render Loop) 与 Minecraft 多帧切片处理
+    // =========================================================================
+    let hasAnimatedTextures = false;
+    let animTimer = null;
+
+    /**
+     * Minecraft 纹理渲染器：
+     * 精确复刻 Minecraft 资源包规范，自动识别并切片垂直排列的多帧长条动图 (height > width && height % width === 0)。
+     * 解决帧数叠在一起被纵向压扁的渲染错误，并在浏览器中实现流畅平滑的动态帧播放。
+     */
+    function drawMinecraftTexture(c, img, dx, dy, dw, dh, isAnimated = true) {
+      if (!img || !img.complete || img.naturalWidth === 0) return false;
+      const nw = img.naturalWidth;
+      const nh = img.naturalHeight;
+
+      if (nh > nw && nh % nw === 0) {
+        // Minecraft 垂直切片多帧动画
+        const frameCount = nh / nw;
+        let frameIndex = 0;
+        if (isAnimated) {
+          // 约 130ms 切换一帧，贴合游戏速率
+          frameIndex = Math.floor(Date.now() / 130) % frameCount;
+          hasAnimatedTextures = true;
+        }
+        const sy = frameIndex * nw;
+        c.drawImage(img, 0, sy, nw, nw, dx, dy, dw, dh);
+        return true;
+      } else {
+        c.drawImage(img, dx, dy, dw, dh);
+        return true;
+      }
+    }
+
+    function render() {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      hasAnimatedTextures = false;
+
+      // 1. 绘制网格背景
+      drawGrid(w, h);
+
+      // 1.5 绘制章节全景背景大图 (Chapter Images)
+      drawChapterImages();
+
+      if (!quests || quests.length === 0) {
+        ctx.fillStyle = '#666';
+        ctx.font = '14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('当前章节暂无任务节点', w / 2, h / 2);
+        return;
+      }
+
+      // 2. 绘制依赖连线 (Bezier 曲线，FTB Quests 源码渲染逻辑)
+      drawDependencyLines();
+
+      // 3. 绘制框选虚线框 (Marquee selection)
+      if (isBoxSelecting) {
+        ctx.save();
+        ctx.strokeStyle = '#5c85ff';
+        ctx.fillStyle = 'rgba(92, 133, 255, 0.15)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        const bx = Math.min(boxSelectStart.x, boxSelectCurrent.x);
+        const by = Math.min(boxSelectStart.y, boxSelectCurrent.y);
+        const bw = Math.abs(boxSelectStart.x - boxSelectCurrent.x);
+        const bh = Math.abs(boxSelectStart.y - boxSelectCurrent.y);
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.restore();
+      }
+
+      // 4. 绘制全部任务节点 (真实游戏贴图与边框)
+      quests.forEach(q => drawQuestNode(q));
+
+      // 5. 更新状态栏
+      document.getElementById('stat-zoom').innerText = Math.round(zoom * 100) + '%';
+
+      // 6. 动图心跳：若视野内存在动态材质，调度下一帧微小重绘
+      if (hasAnimatedTextures && !animTimer) {
+        animTimer = setTimeout(() => {
+          animTimer = null;
+          render();
+        }, 130);
+      }
+    }
+
+    // 绘制章节背景图片/生物图鉴
+    function drawChapterImages() {
+      const ch = allData.chapters && allData.chapters[currentChapterKey];
+      if (!ch || !ch.images || ch.images.length === 0) return;
+
+      ch.images.forEach(imgData => {
+        if (!imgData.image) return;
+        const url = `/api/texture?id=${encodeURIComponent(imgData.image)}`;
+        const fallbackKey = `tex:${imgData.image}`;
+        const img = getTexture(url, fallbackKey);
+
+        const ix = parseFloat(imgData.x || 0);
+        const iy = parseFloat(imgData.y || 0);
+        const iw = parseFloat(imgData.width || 1.0) * GRID_SPACING * zoom;
+        const ih = parseFloat(imgData.height || 1.0) * GRID_SPACING * zoom;
+        const pos = worldToScreen(ix, iy);
+
+        ctx.save();
+        ctx.imageSmoothingEnabled = false; // 保持原汁原味像素风
+        ctx.translate(pos.x, pos.y);
+
+        if (imgData.rotation) {
+          ctx.rotate((parseFloat(imgData.rotation) * Math.PI) / 180);
+        }
+
+        const alignCorner = imgData.corner === true || imgData.align_to_corner === true;
+        const dx = alignCorner ? 0 : -iw / 2;
+        const dy = alignCorner ? 0 : -ih / 2;
+
+        if (img && img.complete && img.naturalWidth > 0) {
+          drawMinecraftTexture(ctx, img, dx, dy, iw, ih, true);
+        } else {
+          // 加载中轮廓占位
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          ctx.strokeRect(dx, dy, iw, ih);
+        }
+        ctx.restore();
+      });
+    }
+
+    // 绘制网格背景 (FTB Quests 原版 background_squares.png 平铺)
+    function drawGrid(w, h) {
+      const bgSquaresUrl = '/api/texture?id=ftblibrary:textures/gui/background_squares.png';
+      const bgSquaresImg = getTexture(bgSquaresUrl, 'gui:background_squares');
+
+      if (bgSquaresImg && bgSquaresImg.complete && bgSquaresImg.naturalWidth > 0) {
+        ctx.save();
+        const pat = ctx.createPattern(bgSquaresImg, 'repeat');
+        if (pat) {
+          if (pat.setTransform) {
+            const m = new DOMMatrix();
+            m.translateSelf(panX + w / 2, panY + h / 2);
+            m.scaleSelf(zoom, zoom);
+            pat.setTransform(m);
+          }
+          ctx.fillStyle = pat;
+          ctx.fillRect(0, 0, w, h);
+        }
+        ctx.restore();
+      } else {
+        const step = GRID_SPACING * zoom;
+        if (step >= 8) {
+          const offsetX = (panX + w / 2) % step;
+          const offsetY = (panY + h / 2) % step;
+          ctx.save();
+          ctx.fillStyle = '#22252e';
+          for (let x = offsetX; x < w; x += step) {
+            for (let y = offsetY; y < h; y += step) {
+              ctx.beginPath();
+              ctx.arc(x, y, 1.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+      }
+    }
+
+    // 绘制依赖连线 (FTB Quests 真实传送带轨道与切线方向箭头 > > >)
+    function drawDependencyLines() {
+      const questMap = {};
+      quests.forEach(q => { questMap[q.id] = q; });
+
+      quests.forEach(q => {
+        const deps = q.dependencies || [];
+        deps.forEach(depId => {
+          const parent = questMap[depId];
+          if (!parent) return;
+
+          const p1 = worldToScreen(parseFloat(parent.x || 0), parseFloat(parent.y || 0));
+          const p2 = worldToScreen(parseFloat(q.x || 0), parseFloat(q.y || 0));
+
+          const isHovered = (hoveredQuest && (hoveredQuest.id === q.id || hoveredQuest.id === parent.id));
+          const isSelected = selectedQuestIds.has(q.id) || selectedQuestIds.has(parent.id);
+          const isActive = isHovered || isSelected;
+
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+
+          // 三次贝塞尔控制点
+          const c1 = { x: p1.x + dx * 0.4, y: p1.y };
+          const c2 = { x: p2.x - dx * 0.4, y: p2.y };
+
+          ctx.save();
+          const trackW = Math.max(3, 5.5 * zoom);
+          const borderW = trackW + Math.max(2, 2 * zoom);
+
+          // A. 传送带外边框 (激活时金棕色发光)
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, p2.x, p2.y);
+          if (isActive) {
+            ctx.strokeStyle = '#805300';
+            ctx.lineWidth = borderW;
+            ctx.shadowColor = 'rgba(255, 210, 63, 0.75)';
+            ctx.shadowBlur = 10;
+          } else {
+            ctx.strokeStyle = '#20222b';
+            ctx.lineWidth = borderW;
+          }
+          ctx.stroke();
+
+          // B. 内层传送带轨道
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, p2.x, p2.y);
+          ctx.strokeStyle = isActive ? '#ffd23f' : '#4c5064';
+          ctx.lineWidth = trackW;
+          ctx.shadowBlur = 0;
+          ctx.stroke();
+
+          // C. 绘制沿切线方向的 FTB 真实箭头指示 (> > >)
+          const steps = 30;
+          const pts = [];
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const u = 1 - t;
+            const tt = t * t, uu = u * u;
+            const uuu = uu * u, ttt = tt * t;
+            const x = uuu * p1.x + 3 * uu * t * c1.x + 3 * u * tt * c2.x + ttt * p2.x;
+            const y = uuu * p1.y + 3 * uu * t * c1.y + 3 * u * tt * c2.y + ttt * p2.y;
+            pts.push({ x, y });
+          }
+
+          const chevronColor = isActive ? '#ffffff' : '#8891aa';
+          const arrLen = Math.max(2.5, 3.2 * zoom);
+          const arrWing = Math.max(2.0, 2.5 * zoom);
+
+          for (let k = 3; k < pts.length - 3; k += 5) {
+            const cur = pts[k];
+            const prev = pts[k - 1];
+            const vx = cur.x - prev.x;
+            const vy = cur.y - prev.y;
+            const len = Math.hypot(vx, vy);
+            if (len > 0.001) {
+              const ux = vx / len;
+              const uy = vy / len;
+              const nx = -uy;
+              const ny = ux;
+
+              const tip = { x: cur.x + ux * arrLen, y: cur.y + uy * arrLen };
+              const w1 = { x: cur.x - ux * arrLen + nx * arrWing, y: cur.y - uy * arrLen + ny * arrWing };
+              const w2 = { x: cur.x - ux * arrLen - nx * arrWing, y: cur.y - uy * arrLen - ny * arrWing };
+
+              ctx.beginPath();
+              ctx.moveTo(w1.x, w1.y);
+              ctx.lineTo(tip.x, tip.y);
+              ctx.lineTo(w2.x, w2.y);
+              ctx.strokeStyle = chevronColor;
+              ctx.lineWidth = Math.max(1.2, 1.6 * zoom);
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
+              ctx.stroke();
+            }
+          }
+
+          ctx.restore();
+        });
+      });
+    }
+
+    // 绘制任务节点 (支持 FTB Quests 真实边框贴图、选中光环与状态角标)
+    function drawQuestNode(q) {
+      const qx = parseFloat(q.x || 0);
+      const qy = parseFloat(q.y || 0);
+      const pos = worldToScreen(qx, qy);
+
+      const sizeScale = parseFloat(q.size || 1.0);
+      const nodeSize = BASE_QUEST_SIZE * sizeScale * zoom;
+      const isSelected = selectedQuestIds.has(q.id);
+      const isHovered = hoveredQuest && hoveredQuest.id === q.id;
+
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.imageSmoothingEnabled = false; // 像素清晰度
+
+      const shape = (q.shape || 'circle').toLowerCase();
+      const half = nodeSize / 2;
+
+      // 0. FTB 原版选中高亮光环 (柔和半透明径向放射白光)
+      if (isSelected) {
+        const haloR = nodeSize * 0.95;
+        const grad = ctx.createRadialGradient(0, 0, nodeSize * 0.35, 0, 0, haloR);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
+        grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.18)');
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 获取 FTB 贴图资源
+      const bgUrl = `/api/shape?shape=${shape}&type=background&_t=${APP_BUILD_ID}`;
+      const bgFallbackKey = `shape:${shape}:background`;
+      const bgImg = getTexture(bgUrl, bgFallbackKey);
+
+      const outlineUrl = `/api/shape?shape=${shape}&type=outline&_t=${APP_BUILD_ID}`;
+      const outlineFallbackKey = `shape:${shape}:outline`;
+      const outlineImg = getTexture(outlineUrl, outlineFallbackKey);
+
+      const iconUrl = `/api/quest_icon?ch=${encodeURIComponent(currentChapterKey)}&id=${encodeURIComponent(q.id)}&_t=${APP_BUILD_ID}`;
+      const iconFallbackKey = `quest:${q.id}`;
+      const iconImg = getTexture(iconUrl, iconFallbackKey);
+
+      // 悬浮微光
+      if (isHovered && !isSelected) {
+        ctx.shadowColor = '#f5a623';
+        ctx.shadowBlur = 12;
+      }
+
+      // 1. 绘制形状底图 (background.png)
+      if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+        drawMinecraftTexture(ctx, bgImg, -half, -half, nodeSize, nodeSize, false);
+      } else {
+        drawVectorShape(shape, nodeSize);
+        ctx.fillStyle = '#262832';
+        ctx.fill();
+      }
+
+      ctx.shadowBlur = 0;
+
+      // 2. 绘制节点中心真实物品/方块图标 (FTB Quests 规范比例: s = nodeSize * (2/3) * iconScale)
+      const iconScale = parseFloat(q.icon_scale || 1.0);
+      const iconSize = nodeSize * (2 / 3) * iconScale;
+      const iconHalf = iconSize / 2;
+
+      if (iconImg && iconImg.complete && iconImg.naturalWidth > 0) {
+        drawMinecraftTexture(ctx, iconImg, -iconHalf, -iconHalf, iconSize, iconSize, true);
+      } else {
+        // 优雅占位符号回退
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `${Math.max(10, 11 * zoom)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        let iconSymbol = '⚔️';
+        if (q.icon) {
+          const is = typeof q.icon === 'string' ? q.icon : (q.icon.id || '');
+          if (is.includes('pickaxe')) iconSymbol = '⛏️';
+          else if (is.includes('sword') || is.includes('gun')) iconSymbol = '🗡️';
+          else if (is.includes('book')) iconSymbol = '📖';
+          else if (is.includes('scanner') || is.includes('detector')) iconSymbol = '📡';
+          else if (is.includes('furnace')) iconSymbol = '🔥';
+          else iconSymbol = '📦';
+        }
+        ctx.fillText(iconSymbol, 0, 0);
+      }
+
+      // 3. 绘制形状外边框贴图 (outline.png)
+      if (outlineImg && outlineImg.complete && outlineImg.naturalWidth > 0) {
+        drawMinecraftTexture(ctx, outlineImg, -half, -half, nodeSize, nodeSize, false);
+      } else {
+        drawVectorShape(shape, nodeSize);
+        ctx.strokeStyle = isSelected ? '#5c85ff' : (isHovered ? '#f5a623' : '#52576b');
+        ctx.lineWidth = 2 * zoom;
+        ctx.stroke();
+      }
+
+      // 选中时额外叠加高亮外轮廓
+      if (isSelected) {
+        drawVectorShape(shape, nodeSize);
+        ctx.strokeStyle = '#ffd23f';
+        ctx.lineWidth = 2.5 * zoom;
+        ctx.stroke();
+      }
+
+      // 4. FTB Quests 状态角标 (左上角隐藏眼睛 👁️, 右下角锁定锁头 🔒)
+      const badgeSize = Math.max(12, 16 * zoom);
+      if (q.hide || q.invisible || q.hide_until_deps_visible) {
+        const eyeUrl = '/api/texture?id=ftbquests:textures/gui/hidden.png';
+        const eyeImg = getTexture(eyeUrl, 'gui:hidden');
+        if (eyeImg && eyeImg.complete && eyeImg.naturalWidth > 0) {
+          drawMinecraftTexture(ctx, eyeImg, -half, -half, badgeSize, badgeSize, false);
+        }
+      }
+      if (q.dependencies && q.dependencies.length > 0) {
+        const lockUrl = '/api/texture?id=ftbquests:textures/gui/quest_locked.png';
+        const lockImg = getTexture(lockUrl, 'gui:locked');
+        if (lockImg && lockImg.complete && lockImg.naturalWidth > 0) {
+          drawMinecraftTexture(ctx, lockImg, half - badgeSize, half - badgeSize, badgeSize, badgeSize, false);
+        }
+      }
+
+      // 5. 节点下方标题
+      if (zoom > 0.65 || isHovered || isSelected) {
+        const titleText = stripColorCodes(q.title || '任务');
+        ctx.font = `bold ${Math.max(10, 11 * zoom)}px sans-serif`;
+        ctx.fillStyle = isSelected ? '#ffd23f' : (isHovered ? '#f5a623' : '#e0e4f0');
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(titleText, 0, half + (4 * zoom));
+      }
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 导出章节高清渲染图
+    // =========================================================================
+    function exportChapterImage() {
+      if (!currentChapterKey) {
+        showToast('请先选择一个章节');
+        return;
+      }
+      showToast('正在导出章节高清渲染图...');
+      if (window.location.protocol.startsWith('http')) {
+        // 请求本地服务端 2x 超清抗锯齿大图
+        const link = document.createElement('a');
+        link.href = `/api/export_chapter_image?chapter=${encodeURIComponent(currentChapterKey)}&scale=2.0`;
+        link.download = `chapter_${currentChapterKey}.png`;
+        link.click();
+        showToast(`已开始下载，同时已自动归档保存至 exports/chapter_${currentChapterKey}.png`);
+      } else {
+        // 离线单文件 HTML 模式：直接导出 Canvas 图像
+        const link = document.createElement('a');
+        link.download = `chapter_${currentChapterKey}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast(`已导出当前视口图片: chapter_${currentChapterKey}.png`);
+      }
+    }
+
+    async function exportStandaloneHTML() {
+      if (!window.location.protocol.startsWith('http')) {
+        showToast('当前已处于离线单文件预览模式');
+        return;
+      }
+      showToast('正在打包全量任务书与真实游戏贴图...');
+      try {
+        const resp = await fetch('/api/export_html');
+        const res = await resp.json();
+        if (res.success) {
+          showToast('✅ 离线预览已成功导出至 exports/quest_preview.html');
+        } else {
+          showToast('导出失败: ' + (res.error || '未知错误'));
+        }
+      } catch (e) {
+        showToast('请求失败，请检查服务状态');
+      }
+    }
+
+    function drawVectorShape(shape, nodeSize) {
+      ctx.beginPath();
+      const half = nodeSize / 2;
+      if (shape === 'square') {
+        ctx.rect(-half, -half, nodeSize, nodeSize);
+      } else if (shape === 'diamond') {
+        const dhalf = nodeSize * 0.6;
+        ctx.moveTo(0, -dhalf); ctx.lineTo(dhalf, 0); ctx.lineTo(0, dhalf); ctx.lineTo(-dhalf, 0); ctx.closePath();
+      } else if (shape === 'hexagon') {
+        const r = nodeSize / 2;
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3;
+          const hx = r * Math.cos(a);
+          const hy = r * Math.sin(a);
+          if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+      } else if (shape === 'rsquare') {
+        ctx.roundRect(-half, -half, nodeSize, nodeSize, 6 * zoom);
+      } else {
+        ctx.arc(0, 0, nodeSize / 2, 0, Math.PI * 2);
+      }
+    }
+
+    // =========================================================================
+    // 鼠标交互：拖拽平移、滚轮缩放、多选框选、节点移动吸附
+    // =========================================================================
+    container.addEventListener('mousedown', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      // 检查是否点击在任务节点上
+      const clickedQuest = findQuestAtScreen(mx, my);
+
+      if (e.button === 0) { // 左键
+        if (clickedQuest) {
+          if (e.shiftKey || e.ctrlKey) {
+            // 切换选中
+            if (selectedQuestIds.has(clickedQuest.id)) selectedQuestIds.delete(clickedQuest.id);
+            else selectedQuestIds.add(clickedQuest.id);
+          } else {
+            if (!selectedQuestIds.has(clickedQuest.id)) {
+              selectedQuestIds.clear();
+              selectedQuestIds.add(clickedQuest.id);
+            }
+          }
+          isDraggingNode = true;
+          lastMousePos = { x: mx, y: my };
+        } else {
+          // 点击画布空白处: 开启框选 (Marquee)
+          if (!e.shiftKey && !e.ctrlKey) selectedQuestIds.clear();
+          isBoxSelecting = true;
+          boxSelectStart = { x: mx, y: my };
+          boxSelectCurrent = { x: mx, y: my };
+          container.classList.add('selecting');
+        }
+      } else if (e.button === 1 || e.button === 2) { // 中键或右键：平移画布
+        isPanning = true;
+        isRightMouseDown = (e.button === 2);
+        mouseDownPos = { x: mx, y: my };
+        lastMousePos = { x: mx, y: my };
+        container.classList.add('grabbing');
+      }
+      updateAlignBar();
+      render();
+    });
+
+    let contextTargetQuest = null;
+    let menuWorldX = 0;
+    let menuWorldY = 0;
+    let isRightMouseDown = false;
+    let mouseDownPos = { x: 0, y: 0 };
+
+    window.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      // 实时更新 FTB 规范状态栏: Cursor, Selected, Center, Zoom
+      const worldPos = screenToWorld(mx, my);
+      const centerPos = screenToWorld(canvas.width / 2, canvas.height / 2);
+
+      const coordEl = document.getElementById('stat-coord');
+      if (coordEl) coordEl.innerText = `[${worldPos.x >= 0 ? '+' : ''}${worldPos.x.toFixed(2)}, ${worldPos.y >= 0 ? '+' : ''}${worldPos.y.toFixed(2)}]`;
+      
+      const selEl = document.getElementById('stat-selected');
+      if (selEl) selEl.innerText = `${selectedQuestIds.size} / ${quests.length}`;
+
+      const centerEl = document.getElementById('stat-center');
+      if (centerEl) centerEl.innerText = `[${centerPos.x.toFixed(2)}, ${centerPos.y.toFixed(2)}]`;
+
+      const zoomEl = document.getElementById('stat-zoom');
+      if (zoomEl) zoomEl.innerText = `${Math.round(zoom * 100)}%`;
+
+      if (isPanning) {
+        panX += mx - lastMousePos.x;
+        panY += my - lastMousePos.y;
+        lastMousePos = { x: mx, y: my };
+        render();
+        return;
+      }
+
+      if (isBoxSelecting) {
+        boxSelectCurrent = { x: mx, y: my };
+        const bx = Math.min(boxSelectStart.x, boxSelectCurrent.x);
+        const by = Math.min(boxSelectStart.y, boxSelectCurrent.y);
+        const bw = Math.abs(boxSelectStart.x - boxSelectCurrent.x);
+        const bh = Math.abs(boxSelectStart.y - boxSelectCurrent.y);
+
+        quests.forEach(q => {
+          const p = worldToScreen(parseFloat(q.x || 0), parseFloat(q.y || 0));
+          if (p.x >= bx && p.x <= bx + bw && p.y >= by && p.y <= by + bh) {
+            selectedQuestIds.add(q.id);
+          }
+        });
+        updateAlignBar();
+        render();
+        return;
+      }
+
+      if (isDraggingNode && selectedQuestIds.size > 0) {
+        const dx = (mx - lastMousePos.x) / (GRID_SPACING * zoom);
+        const dy = (my - lastMousePos.y) / (GRID_SPACING * zoom);
+
+        selectedQuestIds.forEach(id => {
+          const q = quests.find(item => item.id === id);
+          if (q) {
+            q.x = (parseFloat(q.x || 0) + dx);
+            q.y = (parseFloat(q.y || 0) + dy);
+          }
+        });
+        lastMousePos = { x: mx, y: my };
+        render();
+        return;
+      }
+
+      // 鼠标悬停检测
+      const hovered = findQuestAtScreen(mx, my);
+      if (hovered !== hoveredQuest) {
+        hoveredQuest = hovered;
+        render();
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (isDraggingNode) {
+        isDraggingNode = false;
+        const snapVal = parseFloat(document.getElementById('grid-snap-select').value);
+        if (snapVal > 0) {
+          selectedQuestIds.forEach(id => {
+            const q = quests.find(item => item.id === id);
+            if (q) {
+              q.x = Math.round(parseFloat(q.x) / snapVal) * snapVal;
+              q.y = Math.round(parseFloat(q.y) / snapVal) * snapVal;
+            }
+          });
+        }
+        render();
+      }
+      isPanning = false;
+      isBoxSelecting = false;
+      isRightMouseDown = false;
+      container.classList.remove('grabbing');
+      container.classList.remove('selecting');
+      render();
+    });
+
+    // 右键上下文菜单 (复刻 FTB Quests 编辑模式原版右键)
+    container.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      // 如果右键有明显拖动，说明是平移操作，不弹菜单
+      if (Math.hypot(mx - mouseDownPos.x, my - mouseDownPos.y) > 6) {
+        return;
+      }
+
+      closeContextMenus();
+      const q = findQuestAtScreen(mx, my);
+
+      if (q) {
+        contextTargetQuest = q;
+        if (!selectedQuestIds.has(q.id)) {
+          selectedQuestIds.clear();
+          selectedQuestIds.add(q.id);
+        }
+        render();
+
+        const nodeMenu = document.getElementById('node-context-menu');
+        document.getElementById('node-menu-title').innerText = `"${stripColorCodes(q.title || '任务')}"`;
+        nodeMenu.style.display = 'block';
+        nodeMenu.style.left = `${Math.min(e.clientX, window.innerWidth - 210)}px`;
+        nodeMenu.style.top = `${Math.min(e.clientY, window.innerHeight - 280)}px`;
+      } else {
+        const worldPos = screenToWorld(mx, my);
+        menuWorldX = worldPos.x;
+        menuWorldY = worldPos.y;
+
+        const canvasMenu = document.getElementById('canvas-context-menu');
+        canvasMenu.style.display = 'flex';
+        canvasMenu.style.left = `${Math.min(e.clientX, window.innerWidth - 350)}px`;
+        canvasMenu.style.top = `${Math.min(e.clientY, window.innerHeight - 300)}px`;
+      }
+    });
+
+    function closeContextMenus() {
+      const nm = document.getElementById('node-context-menu');
+      if (nm) nm.style.display = 'none';
+      const cm = document.getElementById('canvas-context-menu');
+      if (cm) cm.style.display = 'none';
+    }
+
+    window.addEventListener('click', (e) => {
+      if (!e.target.closest('.ftb-context-menu') && !e.target.closest('.ftb-canvas-menu')) {
+        closeContextMenus();
+      }
+    });
+
+    // 节点上下文操作
+    function handleNodeMenu(action) {
+      if (!contextTargetQuest) return;
+      const q = contextTargetQuest;
+      closeContextMenus();
+
+      if (action === 'edit') {
+        openQuestModal(q);
+      } else if (action === 'copy_id') {
+        const idHex = String(q.id);
+        navigator.clipboard.writeText(idHex).then(() => {
+          showToast(`📋 已复制任务 ID: ${idHex}`);
+        }).catch(() => {
+          showToast(`任务 ID: ${idHex}`);
+        });
+      } else if (action === 'link') {
+        const depPrompt = prompt(`编辑任务 [${q.id}] 的前置依赖 ID 列表 (逗号分隔):`, (q.dependencies || []).join(', '));
+        if (depPrompt !== null) {
+          const list = depPrompt.split(/[,，\s]+/).map(s => s.trim()).filter(s => s.length > 0);
+          q.dependencies = list;
+          render();
+          showToast(`已更新前置依赖关系，请点击保存`);
+        }
+      } else if (action === 'toggle_hide') {
+        q.hide = !q.hide;
+        render();
+        showToast(q.hide ? `已设为隐藏任务 (👁️ 角标已点亮)` : `已取消隐藏`);
+      } else if (action === 'complete') {
+        q._completed = !q._completed;
+        render();
+        showToast(q._completed ? `已标记为完成预览` : `已重置完成状态`);
+      } else if (action === 'delete') {
+        if (confirm(`确定要彻底删除任务 "${stripColorCodes(q.title || q.id)}" 吗？`)) {
+          const idx = quests.findIndex(item => item.id === q.id);
+          if (idx !== -1) {
+            quests.splice(idx, 1);
+            selectedQuestIds.delete(q.id);
+            quests.forEach(other => {
+              if (other.dependencies) {
+                other.dependencies = other.dependencies.filter(d => d !== q.id);
+              }
+            });
+            render();
+            showToast(`🗑️ 任务已删除，请点击上方保存写回文件`);
+          }
+        }
+      }
+    }
+
+    // 画布双栏添加任务操作
+    function handleCanvasMenu(type) {
+      closeContextMenus();
+      const snapVal = parseFloat(document.getElementById('grid-snap-select').value) || 0.5;
+      const snap = v => snapVal > 0 ? (Math.round(v / snapVal) * snapVal) : v;
+
+      const newHexId = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16).toUpperCase()).join('');
+      const taskId = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16).toUpperCase()).join('');
+
+      let title = '新任务';
+      let icon = 'minecraft:book';
+      let taskObj = { id: taskId, type: 'item' };
+
+      if (type === 'item') {
+        title = '新物品收集';
+        taskObj = { id: taskId, type: 'item', item: 'minecraft:iron_ingot', count: 1 };
+      } else if (type === 'custom') {
+        title = '自定义任务';
+        taskObj = { id: taskId, type: 'custom', title: '完成指定挑战' };
+      } else if (type === 'checkmark') {
+        title = '点击标记';
+        icon = 'ftbquests:checkmark';
+        taskObj = { id: taskId, type: 'checkmark', title: '点击以确认阅读' };
+      } else if (type === 'waypoint') {
+        title = '';
+        taskObj = { id: taskId, type: 'checkmark' };
+      } else if (type === 'kill') {
+        title = '消灭指定生物';
+        icon = 'minecraft:iron_sword';
+        taskObj = { id: taskId, type: 'kill', entity: 'minecraft:zombie', value: 1 };
+      } else if (type === 'advancement') {
+        title = '解锁指定进度';
+        icon = 'minecraft:experience_bottle';
+        taskObj = { id: taskId, type: 'advancement', advancement: 'minecraft:story/root' };
+      } else if (type === 'location') {
+        title = '抵达坐标区域';
+        icon = 'minecraft:compass';
+        taskObj = { id: taskId, type: 'location' };
+      } else if (type === 'structure') {
+        title = '探索遗迹结构';
+        icon = 'minecraft:map';
+        taskObj = { id: taskId, type: 'structure', structure: 'minecraft:fortress' };
+      } else if (type === 'stage') {
+        title = '解锁游戏阶段';
+        icon = 'minecraft:nether_star';
+        taskObj = { id: taskId, type: 'gamestage', stage: 'stage_1' };
+      } else if (type === 'energy') {
+        title = '充入能量';
+        icon = 'minecraft:redstone';
+        taskObj = { id: taskId, type: 'forge_energy', value: 10000 };
+      }
+
+      const newQuest = {
+        id: newHexId,
+        x: snap(menuWorldX),
+        y: snap(menuWorldY),
+        shape: type === 'waypoint' ? 'diamond' : 'circle',
+        title: title,
+        tasks: [taskObj],
+        rewards: []
+      };
+
+      quests.push(newQuest);
+      selectedQuestIds.clear();
+      selectedQuestIds.add(newHexId);
+      updateAlignBar();
+      render();
+      showToast(`✨ 已创建${title} [${newHexId}]，请点击右上角保存写回`);
+    }
+
+    // 双击打开任务详情弹窗
+    container.addEventListener('dblclick', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const q = findQuestAtScreen(mx, my);
+      if (q) openQuestModal(q);
+    });
+
+    // 鼠标滚轮缩放 (以光标为中心)
+    container.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      const factor = e.deltaY < 0 ? 1.15 : 0.85;
+      const newZoom = Math.min(Math.max(zoom * factor, 0.2), 3.0);
+
+      panX = mx - (mx - panX) * (newZoom / zoom);
+      panY = my - (my - panY) * (newZoom / zoom);
+      zoom = newZoom;
+      render();
+    }, { passive: false });
+
+    function findQuestAtScreen(sx, sy) {
+      for (let i = quests.length - 1; i >= 0; i--) {
+        const q = quests[i];
+        const p = worldToScreen(parseFloat(q.x || 0), parseFloat(q.y || 0));
+        const r = (BASE_QUEST_SIZE * parseFloat(q.size || 1.0) * zoom) / 2;
+        const dist = Math.hypot(sx - p.x, sy - p.y);
+        if (dist <= r + 4) return q;
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 对齐套件执行逻辑 (解决老哥脑溢血痛点)
+    // =========================================================================
+    function updateAlignBar() {
+      const bar = document.getElementById('align-bar');
+      const countEl = document.getElementById('selected-count');
+      if (selectedQuestIds.size >= 2) {
+        bar.classList.add('visible');
+        countEl.innerText = selectedQuestIds.size;
+      } else {
+        bar.classList.remove('visible');
+      }
+    }
+
+    function alignSelected(mode) {
+      if (selectedQuestIds.size < 2) return;
+      const targets = quests.filter(q => selectedQuestIds.has(q.id));
+      const snapVal = parseFloat(document.getElementById('grid-snap-select').value) || 0.5;
+
+      const snap = v => snapVal > 0 ? (Math.round(v / snapVal) * snapVal) : v;
+
+      const xs = targets.map(q => parseFloat(q.x || 0));
+      const ys = targets.map(q => parseFloat(q.y || 0));
+
+      if (mode === 'left') {
+        const targetX = snap(Math.min(...xs));
+        targets.forEach(q => { q.x = targetX; });
+      } else if (mode === 'right') {
+        const targetX = snap(Math.max(...xs));
+        targets.forEach(q => { q.x = targetX; });
+      } else if (mode === 'center_x') {
+        const targetX = snap(xs.reduce((a, b) => a + b, 0) / xs.length);
+        targets.forEach(q => { q.x = targetX; });
+      } else if (mode === 'top') {
+        const targetY = snap(Math.min(...ys));
+        targets.forEach(q => { q.y = targetY; });
+      } else if (mode === 'bottom') {
+        const targetY = snap(Math.max(...ys));
+        targets.forEach(q => { q.y = targetY; });
+      } else if (mode === 'center_y') {
+        const targetY = snap(ys.reduce((a, b) => a + b, 0) / ys.length);
+        targets.forEach(q => { q.y = targetY; });
+      } else if (mode === 'distribute_h' && targets.length > 2) {
+        targets.sort((a, b) => parseFloat(a.x || 0) - parseFloat(b.x || 0));
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const step = (maxX - minX) / (targets.length - 1);
+        targets.forEach((q, i) => { q.x = snap(minX + i * step); });
+      } else if (mode === 'distribute_v' && targets.length > 2) {
+        targets.sort((a, b) => parseFloat(a.y || 0) - parseFloat(b.y || 0));
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+        const step = (maxY - minY) / (targets.length - 1);
+        targets.forEach((q, i) => { q.y = snap(minY + i * step); });
+      }
+
+      render();
+      showToast(`已执行 ${mode} 对齐 (${targets.length} 任务)`);
+    }
+
+    // =========================================================================
+    // 任务详情模态窗与富文本渲染
+    // =========================================================================
+    function openQuestModal(q) {
+      const iconImgHtml = `<img src="/api/quest_icon?ch=${encodeURIComponent(currentChapterKey)}&id=${encodeURIComponent(q.id)}&_t=${APP_BUILD_ID}" style="width:28px;height:28px;image-rendering:pixelated;vertical-align:middle;margin-right:8px;" onerror="this.style.display='none'">`;
+      document.getElementById('modal-title').innerHTML = `${iconImgHtml}<span>${formatMinecraftText(q.title || '任务详情')}</span>`;
+      document.getElementById('modal-subtitle').innerHTML = formatMinecraftText(q.subtitle || '');
+
+      // 处理多页说明 {@pagebreak}
+      let rawDesc = '';
+      if (Array.isArray(q.description)) rawDesc = q.description.join('\n');
+      else rawDesc = q.description || '暂无描述';
+
+      currentDescPages = rawDesc.split('{@pagebreak}').map(p => p.trim()).filter(p => p.length > 0);
+      if (currentDescPages.length === 0) currentDescPages = ['暂无描述'];
+      currentDescPageIndex = 0;
+      updateDescPage();
+
+      // 任务目标
+      const tasksEl = document.getElementById('modal-tasks');
+      tasksEl.innerHTML = '';
+      const tasks = q.tasks || [];
+      if (tasks.length === 0) tasksEl.innerHTML = '<span style="font-size:12px;color:#777;">无具体目标</span>';
+      tasks.forEach(t => {
+        const pill = document.createElement('div');
+        pill.className = 'item-pill';
+        const typeStr = t.type || 'item';
+        const titleStr = t.title || t.item || t.advancement || t.block || '完成任务';
+        const itemImgHtml = t.item ? `<img src="${getTextureSrc(t.item)}" style="width:20px;height:20px;image-rendering:pixelated;margin-right:6px;" onerror="this.style.display='none'">` : '';
+        pill.innerHTML = `
+          <div class="info" style="display:flex; align-items:center;">
+            ${itemImgHtml}
+            <span class="badge">${typeStr}</span>
+            <span>${formatMinecraftText(titleStr)}</span>
+          </div>
+          ${t.count ? `<b>x${t.count}</b>` : ''}
+        `;
+        tasksEl.appendChild(pill);
+      });
+
+      // 任务奖励
+      const rewardsEl = document.getElementById('modal-rewards');
+      rewardsEl.innerHTML = '';
+      const rewards = q.rewards || [];
+      if (rewards.length === 0) rewardsEl.innerHTML = '<span style="font-size:12px;color:#777;">无奖励</span>';
+      rewards.forEach(r => {
+        const pill = document.createElement('div');
+        pill.className = 'item-pill';
+        const typeStr = r.type || 'item';
+        const hasTable = r.table_id != null || r._table_hex || ['choice', 'random', 'loot'].includes(r.type);
+        const tableKey = r._table_hex || (r.table_id ? String(r.table_id) : '');
+        const tableTitle = r._table_title || (allData.reward_tables && tableKey && allData.reward_tables[tableKey] ? allData.reward_tables[tableKey].title : '') || r.title || '奖励表';
+        const tableIcon = r._table_icon || (allData.reward_tables && tableKey && allData.reward_tables[tableKey] ? allData.reward_tables[tableKey].icon : '') || r.icon || r.item || 'ftbquests:loot_crate';
+
+        let iconSrc = '';
+        if (r.item) {
+          iconSrc = getTextureSrc(r.item);
+        } else if (hasTable && tableIcon) {
+          iconSrc = getTextureSrc(tableIcon);
+        } else if (r.icon) {
+          iconSrc = getTextureSrc(r.icon);
+        }
+
+        const itemImgHtml = iconSrc ? `<img src="${iconSrc}" style="width:20px;height:20px;image-rendering:pixelated;margin-right:6px;" onerror="this.style.display='none'">` : '';
+
+        let typeBadgeColor = '#523b18';
+        let typeBadgeText = '#ffbe5c';
+        let typeLabel = typeStr;
+        if (r.type === 'choice') {
+          typeBadgeColor = '#1d39c4';
+          typeBadgeText = '#85a5ff';
+          typeLabel = '自选奖励';
+        } else if (r.type === 'random') {
+          typeBadgeColor = '#722ed1';
+          typeBadgeText = '#d3adf7';
+          typeLabel = '随机抽取';
+        } else if (r.type === 'loot') {
+          typeBadgeColor = '#d48806';
+          typeBadgeText = '#ffe58f';
+          typeLabel = '战利品箱';
+        }
+
+        let actionBtnHtml = '';
+        if (hasTable && tableKey) {
+          actionBtnHtml = `<button class="btn" style="padding:2px 8px;font-size:11px;margin-left:8px;background:#283046;border-color:#4068ff;color:#adc6ff;" onclick="event.stopPropagation(); openRewardTablesModal('${tableKey}')">🔍 查看奖池</button>`;
+        }
+
+        const titleDisplay = hasTable ? `<b>[奖励表]</b> ${tableTitle}` : (r.title || r.item || r.command || '奖励物品');
+
+        pill.innerHTML = `
+          <div class="info" style="display:flex; align-items:center; flex:1; min-width:0;">
+            ${itemImgHtml}
+            <span class="badge" style="background:${typeBadgeColor};color:${typeBadgeText};margin-right:6px;">${typeLabel}</span>
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${formatMinecraftText(titleDisplay)}</span>
+          </div>
+          <div style="display:flex; align-items:center;">
+            ${r.count ? `<b style="margin-right:6px;">x${r.count}</b>` : ''}
+            ${actionBtnHtml}
+          </div>
+        `;
+        rewardsEl.appendChild(pill);
+      });
+
+      // 依赖前置
+      const depsEl = document.getElementById('modal-dependencies');
+      depsEl.innerHTML = '';
+      const deps = q.dependencies || [];
+      if (deps.length === 0) depsEl.innerHTML = '<span style="font-size:12px;color:#777;">无前置依赖</span>';
+      deps.forEach(depId => {
+        const depQuest = quests.find(item => item.id === depId);
+        const pill = document.createElement('div');
+        pill.className = 'item-pill';
+        pill.style.cursor = 'pointer';
+        pill.innerHTML = `<span>🔗 ${depQuest ? formatMinecraftText(depQuest.title || depId) : depId}</span>`;
+        pill.onclick = () => {
+          if (depQuest) {
+            panToQuest(depQuest);
+            openQuestModal(depQuest);
+          }
+        };
+        depsEl.appendChild(pill);
+      });
+
+      document.getElementById('modal-overlay').classList.add('open');
+    }
+
+    function updateDescPage() {
+      const descEl = document.getElementById('modal-desc');
+      const navEl = document.getElementById('modal-page-nav');
+      descEl.innerHTML = formatMinecraftText(currentDescPages[currentDescPageIndex]);
+
+      if (currentDescPages.length > 1) {
+        navEl.style.display = 'flex';
+        document.getElementById('page-indicator').innerText = `第 ${currentDescPageIndex + 1} / ${currentDescPages.length} 页`;
+      } else {
+        navEl.style.display = 'none';
+      }
+    }
+
+    function changeDescPage(delta) {
+      currentDescPageIndex = Math.max(0, Math.min(currentDescPages.length - 1, currentDescPageIndex + delta));
+      updateDescPage();
+    }
+
+    function closeModal(e) {
+      if (!e || e.target.id === 'modal-overlay' || e.target.classList.contains('modal-close')) {
+        document.getElementById('modal-overlay').classList.remove('open');
+      }
+    }
+
+    function panToQuest(q) {
+      panX = -parseFloat(q.x || 0) * GRID_SPACING * zoom;
+      panY = -parseFloat(q.y || 0) * GRID_SPACING * zoom;
+      selectedQuestIds.clear();
+      selectedQuestIds.add(q.id);
+      render();
+    }
+
+    // =========================================================================
+    // 保存回写 SNBT (读写复刻)
+    // =========================================================================
+    async function saveChanges() {
+      if (!currentChapterKey || !allData.chapters[currentChapterKey]) return;
+      try {
+        const ch = allData.chapters[currentChapterKey];
+        ch.quests = quests;
+
+        const resp = await fetch('/api/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chapter_key: currentChapterKey, chapter: ch })
+        });
+        const res = await resp.json();
+        if (res.success) {
+          showToast(`已成功保存章节 [${ch.title || currentChapterKey}] 到 SNBT！`);
+        } else {
+          showToast(`保存失败: ${res.error}`);
+        }
+      } catch (e) {
+        showToast(`保存错误: ${e.message}`);
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.innerText = msg;
+      toast.style.display = 'block';
+      setTimeout(() => { toast.style.display = 'none'; }, 2400);
+    }
+
+    // =========================================================================
+    // 奖励表管理 (Reward Tables Manager)
+    // =========================================================================
+    let rewardTablesSummary = [];
+    let activeRewardTable = null;
+    let rtFilterKeyword = '';
+
+    function parseRewardTablesFromData(rawTables) {
+      if (!rawTables) return [];
+      const list = [];
+      for (const [fname, rt] of Object.entries(rawTables)) {
+        if (!rt) continue;
+        const rewards = rt.rewards || [];
+        let totalWeight = 0;
+        rewards.forEach(r => {
+          totalWeight += parseFloat(r.weight != null ? r.weight : 1.0);
+        });
+        if (totalWeight <= 0) totalWeight = 1.0;
+
+        const enrichedRewards = rewards.map(r => {
+          const w = parseFloat(r.weight != null ? r.weight : 1.0);
+          const pct = Math.round((w / totalWeight) * 10000) / 100;
+          return {
+            item: r.item,
+            count: r.count || 1,
+            title: r.title,
+            icon: r.icon,
+            command: r.command,
+            type: r.type || (r.command ? 'command' : 'item'),
+            weight: w,
+            chance_percent: pct,
+            raw: r
+          };
+        });
+
+        list.push({
+          filename: fname,
+          id: rt.id || fname.toUpperCase(),
+          title: rt.title || fname,
+          icon: rt.icon || '',
+          loot_size: rt.loot_size || 1,
+          order_index: rt.order_index != null ? rt.order_index : 0,
+          total_weight: Math.round(totalWeight * 100) / 100,
+          rewards_count: rewards.length,
+          loot_crate: rt.loot_crate,
+          rewards: enrichedRewards
+        });
+      }
+      list.sort((a, b) => (a.order_index != null ? a.order_index : 0) - (b.order_index != null ? b.order_index : 0));
+      return list;
+    }
+
+    async function loadRewardTables() {
+      if (window.EMBEDDED_QUEST_DATA && window.EMBEDDED_QUEST_DATA.reward_tables_summary) {
+        rewardTablesSummary = window.EMBEDDED_QUEST_DATA.reward_tables_summary;
+        return;
+      }
+      try {
+        const res = await fetch('/api/reward_tables');
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            rewardTablesSummary = data;
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('API /api/reward_tables 获取失败，使用本地 allData.reward_tables 回退解析', e);
+      }
+
+      // 核心回退：直接从 allData.reward_tables 解析全包 10 组奖励表！
+      if (allData && allData.reward_tables && Object.keys(allData.reward_tables).length > 0) {
+        rewardTablesSummary = parseRewardTablesFromData(allData.reward_tables);
+      }
+    }
+
+    async function openRewardTablesModal(targetKey = null) {
+      if (!rewardTablesSummary || rewardTablesSummary.length === 0) {
+        await loadRewardTables();
+      }
+      renderRewardTablesSidebar();
+
+      let toSelect = null;
+      if (targetKey) {
+        const cleanTarget = String(targetKey).trim().toLowerCase().replace('.snbt', '');
+        toSelect = rewardTablesSummary.find(t => 
+          t.filename.toLowerCase() === cleanTarget || 
+          String(t.id).toLowerCase() === cleanTarget ||
+          String(t._u64) === cleanTarget ||
+          String(t._s64) === cleanTarget
+        );
+      }
+      if (!toSelect && rewardTablesSummary.length > 0) {
+        toSelect = rewardTablesSummary[0];
+      }
+
+      if (toSelect) {
+        selectRewardTable(toSelect.filename);
+      }
+
+      const modal = document.getElementById('rt-modal-overlay');
+      modal.classList.add('open');
+    }
+
+    function closeRewardTablesModal(e) {
+      if (e && e.target !== e.currentTarget && !e.target.classList.contains('modal-close')) return;
+      const modal = document.getElementById('rt-modal-overlay');
+      modal.classList.remove('open');
+    }
+
+    function renderRewardTablesSidebar() {
+      const container = document.getElementById('rt-sidebar-list');
+      container.innerHTML = '';
+
+      rewardTablesSummary.forEach(t => {
+        const item = document.createElement('div');
+        item.className = 'rt-item' + (activeRewardTable && activeRewardTable.filename === t.filename ? ' active' : '');
+        item.dataset.key = t.filename;
+        const iconSrc = getTextureSrc(t.icon || 'ftbquests:loot_crate');
+        item.innerHTML = `
+          <div class="rt-item-icon">
+            <img src="${iconSrc}" onerror="this.src='/api/texture?id=ftbquests:book'">
+          </div>
+          <div class="rt-item-info">
+            <div class="rt-item-title">${formatMinecraftText(t.title || t.filename)}</div>
+            <div class="rt-item-sub">
+              <span>${t.rewards_count || (t.rewards || []).length} 项奖励</span>
+              <span>抽取 ${t.loot_size || 1} 次</span>
+            </div>
+          </div>
+        `;
+        item.onclick = () => selectRewardTable(t.filename);
+        container.appendChild(item);
+      });
+    }
+
+    function selectRewardTable(filename) {
+      activeRewardTable = rewardTablesSummary.find(t => t.filename === filename);
+      if (!activeRewardTable) return;
+
+      document.querySelectorAll('.rt-item').forEach(el => {
+        el.classList.toggle('active', el.dataset.key === filename);
+      });
+
+      renderRewardTableDetail(activeRewardTable);
+    }
+
+    function recalculateActiveTableWeights() {
+      if (!activeRewardTable) return;
+      const rewards = activeRewardTable.rewards || [];
+      let total = 0;
+      rewards.forEach(r => {
+        total += parseFloat(r.weight != null ? r.weight : 1.0);
+      });
+      if (total <= 0) total = 1.0;
+      activeRewardTable.total_weight = Math.round(total * 100) / 100;
+      rewards.forEach(r => {
+        const w = parseFloat(r.weight != null ? r.weight : 1.0);
+        r.chance_percent = Math.round((w / total) * 10000) / 100;
+      });
+    }
+
+    function renderRewardTableDetail(t) {
+      const container = document.getElementById('rt-content-panel');
+      if (!t) {
+        container.innerHTML = '<div style="color:var(--text-sub); text-align:center; margin-top:80px;">请在左侧选择一张奖励表查看奖池</div>';
+        return;
+      }
+
+      recalculateActiveTableWeights();
+
+      const iconSrc = getTextureSrc(t.icon || 'ftbquests:loot_crate');
+      const crateHtml = t.loot_crate ? `<span class="badge" style="background:#523b18;color:#ffbe5c;margin-left:8px;">📦 战利品箱: ${t.loot_crate.string_id || '启用'}</span>` : '';
+
+      container.innerHTML = `
+        <div class="rt-header-row">
+          <div style="display:flex; align-items:center; gap:12px; flex:1; min-width:0;">
+            <div class="rt-item-icon" style="width:40px;height:40px;">
+              <img id="rt-edit-icon-img" src="${iconSrc}" style="width:28px;height:28px;" onerror="this.src='/api/texture?id=ftbquests:book'">
+            </div>
+            <div style="flex:1; min-width:0;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <input class="rt-input" id="rt-edit-title" value="${t.title || ''}" placeholder="奖励表标题" style="font-size:15px; font-weight:700; width:260px;" onchange="activeRewardTable.title=this.value; renderRewardTablesSidebar();">
+                <span style="font-size:11px; color:#888;">ID: ${t.id || t.filename}</span>
+                ${crateHtml}
+              </div>
+              <div style="display:flex; align-items:center; gap:12px; margin-top:6px; font-size:12px; color:var(--text-sub);">
+                <span>图标: <input class="rt-input" id="rt-edit-icon" value="${t.icon || ''}" placeholder="物品/材质 ID" style="width:160px;" onchange="activeRewardTable.icon=this.value; document.getElementById('rt-edit-icon-img').src=getTextureSrc(this.value); renderRewardTablesSidebar();"></span>
+                <span>抽取次数: <input class="rt-input" type="number" min="1" id="rt-edit-loot-size" value="${t.loot_size || 1}" style="width:50px;" onchange="activeRewardTable.loot_size=parseInt(this.value)||1; renderRewardTablesSidebar();"></span>
+                <span id="rt-total-weight-badge" style="color:var(--accent-gold); font-weight:600;">总权重: ${t.total_weight}</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn" onclick="addRewardItem()" title="添加物品或指令到奖池">➕ 添加奖励</button>
+            <button class="btn success" onclick="saveActiveRewardTable()" title="保存奖励表配置到 SNBT">💾 保存奖励表</button>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <input class="rt-input" id="rt-search-input" placeholder="🔍 快速搜索奖池物品或指令..." value="${rtFilterKeyword}" style="width:260px;" oninput="rtFilterKeyword=this.value; renderRewardTablePool();">
+          <span style="font-size:12px; color:var(--text-sub);" id="rt-pool-count-label">共 ${t.rewards.length} 项奖励</span>
+        </div>
+
+        <div class="rt-pool-scroll">
+          <table class="rt-pool-table">
+            <thead>
+              <tr>
+                <th style="width:50px;">图标</th>
+                <th>物品 / 指令 / 描述</th>
+                <th style="width:80px;">数量</th>
+                <th style="width:90px;">权重</th>
+                <th style="width:110px;">掉落概率</th>
+                <th style="width:70px;">类型</th>
+                <th style="width:60px; text-align:center;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="rt-pool-tbody">
+              <!-- 动态填充 -->
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      renderRewardTablePool();
+    }
+
+    function renderRewardTablePool() {
+      const tbody = document.getElementById('rt-pool-tbody');
+      if (!tbody || !activeRewardTable) return;
+      tbody.innerHTML = '';
+
+      recalculateActiveTableWeights();
+      const countLabel = document.getElementById('rt-pool-count-label');
+      if (countLabel) countLabel.innerText = `共 ${activeRewardTable.rewards.length} 项奖励 (总权重: ${activeRewardTable.total_weight})`;
+      const totalWeightBadge = document.getElementById('rt-total-weight-badge');
+      if (totalWeightBadge) totalWeightBadge.innerText = `总权重: ${activeRewardTable.total_weight}`;
+
+      const kw = (rtFilterKeyword || '').trim().toLowerCase();
+
+      activeRewardTable.rewards.forEach((r, idx) => {
+        const itemStr = typeof r.item === 'object' ? (r.item.id || '') : (r.item || '');
+        const cmdStr = r.command || '';
+        const titleStr = r.title || '';
+        if (kw && !itemStr.toLowerCase().includes(kw) && !cmdStr.toLowerCase().includes(kw) && !titleStr.toLowerCase().includes(kw)) {
+          return;
+        }
+
+        const tr = document.createElement('tr');
+        const iconSrc = getTextureSrc(r.icon || r.item || (r.command ? 'ftbquests:command' : 'minecraft:barrier'));
+
+        let displayContentHtml = '';
+        if (r.command) {
+          displayContentHtml = `<div><code style="color:#69c0ff;background:#141b2d;padding:2px 6px;border-radius:4px;font-size:11px;">${r.command}</code></div>`;
+          if (r.title) displayContentHtml += `<div style="font-size:11px;color:var(--text-sub);margin-top:2px;">${formatMinecraftText(r.title)}</div>`;
+        } else if (r.title) {
+          displayContentHtml = `<div><b>${formatMinecraftText(r.title)}</b></div><div style="font-size:11px;color:#7a8194;">${itemStr}</div>`;
+        } else {
+          displayContentHtml = `<div><b>${itemStr}</b></div>`;
+        }
+
+        const countVal = r.count || 1;
+        const weightVal = r.weight != null ? r.weight : 1.0;
+        const pct = r.chance_percent || 0;
+
+        tr.innerHTML = `
+          <td>
+            <div class="rt-item-icon" style="width:28px;height:28px;">
+              <img src="${iconSrc}" style="width:20px;height:20px;" onerror="this.src='/api/texture?id=ftbquests:book'">
+            </div>
+          </td>
+          <td>${displayContentHtml}</td>
+          <td>
+            <input class="rt-input" type="number" min="1" value="${countVal}" style="width:60px;" onchange="updateRewardCount(${idx}, this.value)">
+          </td>
+          <td>
+            <input class="rt-input" type="number" step="0.1" min="0.1" value="${weightVal}" style="width:70px;" onchange="updateRewardWeight(${idx}, this.value)">
+          </td>
+          <td>
+            <div style="font-weight:600; color:#52c41a;">${pct}%</div>
+            <div class="rt-weight-bar">
+              <div class="rt-weight-bar-fill" style="width:${Math.min(100, Math.max(2, pct))}%;"></div>
+            </div>
+          </td>
+          <td>
+            <span class="badge" style="font-size:10px;">${r.type || (r.command ? 'command' : 'item')}</span>
+          </td>
+          <td style="text-align:center;">
+            <button class="btn danger" style="padding:2px 6px;font-size:11px;" onclick="deleteRewardItem(${idx})" title="移除此项">🗑️</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function updateRewardWeight(idx, val) {
+      if (!activeRewardTable || !activeRewardTable.rewards[idx]) return;
+      const num = parseFloat(val);
+      if (num > 0) {
+        activeRewardTable.rewards[idx].weight = num;
+        renderRewardTablePool();
+      }
+    }
+
+    function updateRewardCount(idx, val) {
+      if (!activeRewardTable || !activeRewardTable.rewards[idx]) return;
+      const num = parseInt(val);
+      if (num > 0) {
+        activeRewardTable.rewards[idx].count = num;
+      }
+    }
+
+    function deleteRewardItem(idx) {
+      if (!activeRewardTable) return;
+      activeRewardTable.rewards.splice(idx, 1);
+      renderRewardTablePool();
+      renderRewardTablesSidebar();
+    }
+
+    function addRewardItem() {
+      if (!activeRewardTable) return;
+      const itemId = prompt('请输入物品 ID (例如 minecraft:golden_apple 或 create:wrench) 或留空添加指令:');
+      if (itemId === null) return;
+      const cleanItem = itemId.trim();
+      if (!cleanItem) {
+        const cmd = prompt('请输入奖励指令 (例如 /give @s diamond 1):');
+        if (!cmd) return;
+        activeRewardTable.rewards.push({
+          command: cmd.trim(),
+          type: 'command',
+          weight: 1.0,
+          title: '自定义指令奖励'
+        });
+      } else {
+        activeRewardTable.rewards.push({
+          item: cleanItem,
+          count: 1,
+          weight: 1.0,
+          type: 'item'
+        });
+      }
+      renderRewardTablePool();
+      renderRewardTablesSidebar();
+    }
+
+    async function saveActiveRewardTable() {
+      if (!activeRewardTable) return;
+      try {
+        const payload = {
+          id: activeRewardTable.id || activeRewardTable.filename.toUpperCase(),
+          title: activeRewardTable.title || activeRewardTable.filename,
+          icon: activeRewardTable.icon || '',
+          loot_size: parseInt(activeRewardTable.loot_size || 1),
+          order_index: activeRewardTable.order_index || 0,
+          rewards: activeRewardTable.rewards.map(r => {
+            const out = {};
+            if (r.item) out.item = r.item;
+            if (r.command) out.command = r.command;
+            if (r.count && parseInt(r.count) > 1) out.count = parseInt(r.count);
+            if (r.title) out.title = r.title;
+            if (r.icon) out.icon = r.icon;
+            if (r.type && r.type !== 'item') out.type = r.type;
+            if (r.weight != null && parseFloat(r.weight) !== 1.0 && parseFloat(r.weight) !== 1) {
+              out.weight = parseFloat(r.weight);
+            }
+            if (r.raw) {
+              for (let k of ['silent', 'elevate_perms', 'auto', 'exclude_from_claim_all']) {
+                if (r.raw[k] !== undefined) out[k] = r.raw[k];
+              }
+            }
+            return out;
+          })
+        };
+        if (activeRewardTable.loot_crate) {
+          payload.loot_crate = activeRewardTable.loot_crate;
+        }
+
+        const resp = await fetch('/api/save_reward_table', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            table_key: activeRewardTable.filename,
+            table_data: payload
+          })
+        });
+        const res = await resp.json();
+        if (res.success) {
+          showToast(`已成功保存奖励表 [${payload.title}] 到 SNBT！`);
+          if (allData.reward_tables) {
+            allData.reward_tables[activeRewardTable.filename] = payload;
+          }
+        } else {
+          showToast(`保存失败: ${res.error}`);
+        }
+      } catch (e) {
+        showToast(`保存错误: ${e.message}`);
+      }
+    }
+
+    // =========================================================================
+    // Minecraft 样式色彩解析器 (&0 - &f, &l, &r 等)
+    // =========================================================================
+    function formatMinecraftText(text) {
+      if (!text) return '';
+      let s = String(text)
+        .replace(/&([0-9a-fk-or])/gi, '<span class="mc-$1">')
+        .replace(/\n/g, '<br/>');
+      return s;
+    }
+
+    function stripColorCodes(text) {
+      if (!text) return '';
+      return String(text).replace(/&[0-9a-fk-or]/gi, '');
+    }
+
+    // 页面加载启动
+    window.addEventListener('DOMContentLoaded', () => {
+      resizeCanvas();
+      loadAllData();
+    });
+  </script>
+</body>
+</html>
