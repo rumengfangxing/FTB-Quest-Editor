@@ -1,2 +1,139 @@
-# FTB-Quest-Editor
+# FTB Quests 任务书高保真可视化编辑器 (FTB Quest Visualizer & Editor)
 
+[![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Minecraft: 1.16 - 1.20+](https://img.shields.io/badge/Minecraft-1.16--1.20%2B-orange.svg)](https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge)
+[![FTB Quests Universal](https://img.shields.io/badge/FTB%20Quests-Universal%20Adapter-brightgreen.svg)]()
+
+> **专为 Minecraft 整合包作者与模组魔改者打造的跨平台任务书编辑与可视化工具**  
+> **无需启动游戏客户端**，直接从整合包客户端 Jar、`mods/*.jar`、`kubejs/assets/` 及资源包中全自动扫描并反解材质与 3D 等轴测模型，实现高保真浏览器端交互、精准依赖关系连线、告别“脑溢血”的**一键对齐与网格吸附套件**、**全包奖励表奖池管理**，以及**内嵌全量游戏材质的单文件离线 HTML 导出**。
+
+---
+
+## 🌟 核心特性 (Features)
+
+### 1. 🌐 通用自适应引擎 (Universal & Adaptive)
+- **通吃任何陌生整合包**：无需硬编码任何模组列表或别名。无论是 Forge、Fabric 还是 NeoForge，无论是 1.16、1.18、1.19 还是 1.20+（如实测包含 47 章节、1287 个任务的超大型整合包《愚者》），只需指定整合包根目录，即可在 0.1 秒内精准识别。
+- **多途径极速唤醒**：
+  - 支持直接将整合包文件夹**拖拽**至 `启动任务书编辑器.bat` 启动。
+  - 支持命令行参数 `--pack "D:\.minecraft\versions\MyPack"`。
+  - 网页界面右上角提供「📂 切换整合包」弹窗，支持在浏览器中随时热切换不同整合包，且自动记忆最后一次打开的包路径。
+
+### 2. 🎨 真机材质与 3D 模型光栅化引擎（无需启动游戏）
+- **零客户端启动依赖**：全自动扫描客户端 Jar、`mods/*.jar`、`resourcepacks/` 与 `kubejs/assets/`。
+- **原版 3D 等轴测方块立方体光栅化 (3D Isometric Cube Rendering)**：精确复刻 Minecraft 原版 GUI 30度等轴投影几何，支持自动识别方块模型（Parent 为 `block/cube`、`orientable`、`cube_all`、`cube_column`、`cube_bottom_top`、`block/block` 或带 `elements`），提取顶（Top 100% 光照）、前（Front 80% 光照）、侧（Side 60% 光照）三面纹理并向量光栅化为真实 3D 立方体！原生支持熔炉、高炉、工作台、木桶、箱子、机械动力齿轮箱、溜槽等！
+- **FTB 原版形状边框与底图**：直接提取 FTB Quests 原版材质，呈现 `circle`、`square`、`hexagon`、`diamond`、`rsquare`、`gear` 等形状的真实金属/雕花质感与角标。
+- **链式模型与成就反解**：支持各类复杂模组（Create 机械动力、Spore 模组、Goety、Botania 植物魔法、Applied Energistics 2 应用能源等）的 2D/3D 方块与物品模型纹理树追溯，以及根据 Advancement 成就反解 display 物品图标。
+- **多帧竖版动图精准切片提取与平滑播放**：自动识别 Minecraft 垂直条带动图（Sprite Sheet），截取标准首帧并支持 CSS 动态帧平滑循环播放，杜绝拉伸变形。
+- **全景生物图鉴与章节立绘大图**：完美重现章节中配置的 `images: [...]` 装饰大图（支持坐标、缩放与旋转角度）。
+- **按包 Hash 隔离的高速磁盘缓存**：在 `.cache/textures/` 自动缓存，首度提取后瞬时微秒级加载，且多整合包之间互不污染。
+
+### 3. 🎯 告别“脑溢血”的专业排版对齐套件 (Alignment Suite)
+- **多选与框选**：鼠标左键框选区域节点，或按住 `Shift` / `Ctrl` 点选多个任务。
+- **一键六向对齐**：左对齐、右对齐、顶对齐、底对齐、水平居中对齐、垂直居中对齐。
+- **均匀分布**：一键水平等距排开、垂直等距排开。
+- **智能网格磁吸**：自由切换 `0.5d`（FTB 原版规范默认）、`1.0d`（粗网格）、`0.25d`（精细网格）与自由无吸附。
+
+### 4. 🎁 奖励表与全包奖池管理器 (Reward Tables Full Replication)
+- **双向 ID 秒级互查**：支持 FTB Quests 任务引用的 `table_id: 1739313601983776999L`（有符号 64 位十进制）与文件十六进制名（`18234881773f88e7.snbt`）自动双向索引。
+- **独立管理控制面板**：直观查看各奖励表总权重、抽取次数、掉落物列表，并自动计算各物品精准掉落概率百分比（%）。
+- **奖池联动与编辑**：任务详情弹窗中遇到 `choice`、`random`、`loot` 类型的奖励时，自动识别对应奖励表，提供「🔍 查看奖池」直达按钮，支持实时修改权重与增删物品。
+
+### 5. 📦 独立离线单文件 HTML & 超清 PNG 导出
+- **单文件离线 HTML**：将全量任务数据与提取的真实游戏贴图、3D 模型直接内嵌为 Base64 单文件 HTML（保存至 `exports/quest_preview.html`）。无需安装 Python 或任何环境，双击即可在任何电脑浏览器中离线打开交互浏览与分享给测试人员。
+- **超清 PNG 章节图片导出**：使用内置渲染器以原生像素重绘整个章节树，导出带有高质感背景与贝塞尔连线的大图。
+
+### 6. 🔒 严格确定性脚本，零胡乱打标 (Zero Heuristics)
+- **忠于原生配置**：直接读取整合包原生的 `chapter_groups.snbt` 分组配置，绝不使用 AI 进行盲目猜测或乱打标签，确保 100% 还原整合包作者的设计初衷。
+- **双向无损保留**：基于 FTB 原生 SNBT 解析引擎，严格保留 `0.0d`、`1739313601983776999L`、`1b` 等类型后缀。写回保存时自动创建时间戳 `.bak` 备份文件，确保配置万无一失。
+
+---
+
+## 🚀 快速上手 (Quick Start)
+
+### 环境要求
+- **Python 3.8+**（推荐 Python 3.10 / 3.11 / 3.12）
+- **核心依赖**：基础 Web 交互仅需 Python 标准库（**零额外 pip 依赖**）；若需导出超清 PNG 章节图，只需可选安装 `Pillow`：
+  ```bash
+  pip install Pillow
+  ```
+
+---
+
+### 运行方式
+
+#### 方式一：Windows 拖拽一键运行（最推荐）
+直接将你的**整合包文件夹**（如 `.minecraft/versions/整合包名称` 或整合包根目录）直接拖拽到 **`启动任务书编辑器.bat`** 图标上！  
+脚本会自动识别并启动浏览器编辑器。
+
+#### 方式二：命令行指定整合包启动
+```bash
+# 启动 Web 编辑器并自动打开浏览器 (默认端口 8520)
+python server.py --pack "D:\Minecraft\.minecraft\versions\MyModpack"
+
+# 指定自定义端口启动
+python server.py --pack "D:\Minecraft\.minecraft\versions\MyModpack" --port 8888
+```
+
+#### 方式三：直接导出离线单文件 HTML 预览
+```bash
+# 一键提取全包材质并生成离线单文件 HTML (保存至 exports/quest_preview.html)
+python server.py --pack "D:\Minecraft\.minecraft\versions\MyModpack" --export
+```
+
+---
+
+## 🛠️ CLI 命令行工具 (FTB Quests CLI)
+
+项目提供 `ftb_quest_tool.py`，供开发者与 CI/CD 自动化调用：
+
+```bash
+# 1. 查看全包章节结构与原生分组列表
+python ftb_quest_tool.py --pack <路径> list
+
+# 2. 全包任务完整性诊断（秒级排查断链依赖与坐标重叠）
+python ftb_quest_tool.py --pack <路径> check
+
+# 3. 奖励表查询（支持 16进制文件名 或 64位有符号十进制 ID）
+python ftb_quest_tool.py --pack <路径> rewards
+python ftb_quest_tool.py --pack <路径> rewards 0c7353528f3d553a
+python ftb_quest_tool.py --pack <路径> rewards 1739313601983776999
+
+# 4. 测试特定物品材质解析与 3D 方块反解
+python ftb_quest_tool.py --pack <路径> textures minecraft:furnace
+python ftb_quest_tool.py --pack <路径> textures create:gearbox
+
+# 5. 导出指定章节的高清渲染图片 (PNG 格式)
+python ftb_quest_tool.py --pack <路径> export-image <章节ID> --open
+python ftb_quest_tool.py --pack <路径> export-image all  # 一键批量导出全包所有章节高清图
+
+# 6. 程序化对齐任务坐标（支持 left, right, top, bottom, center_x, center_y, snap_grid 等）
+python ftb_quest_tool.py --pack <路径> align <章节ID> left --quests 178E3EB62F91B671 27F2997C6E527D66
+```
+
+---
+
+## 📂 仓库结构说明 (Project Structure)
+
+```text
+FTB-Quest-Editor/
+├── snbt.py               # FTB 原生 SNBT 读写解析与序列化引擎 (保留 0.0d, L, b 类型标记)
+├── quest_manager.py      # 任务数据聚合管理、对齐运算、完整性诊断引擎
+├── texture_extractor.py  # 整合包真实贴图与 3D 等轴测方块模型提取引擎 (多源扫描与按包隔离缓存)
+├── chapter_renderer.py   # 章节离线高清渲染与 PNG 导出引擎 (Pillow 重绘、多帧动图首帧提取)
+├── server.py             # 本地 HTTP 服务、动态热切换整合包 API、离线 HTML 打包器
+├── ftb_quest_tool.py     # 开发者与 CI 专用命令行工具
+├── 启动任务书编辑器.bat    # Windows 极速双击与拖拽启动脚本
+├── .gitignore            # Git 忽略配置 (保持仓库整洁，自动忽略缓存与导出文件)
+├── LICENSE               # MIT 开源许可证
+├── exports/              # 专属导出文件目录 (自动存放 HTML 预览文件与导出的高清图)
+├── .cache/               # 整合包贴图与索引高速磁盘缓存目录 (按整合包 Hash 隔离)
+└── web/
+    └── index.html        # 高保真可视化前端 (Canvas 画布、FTB 原版真实边框、对齐工具条、切换整合包弹窗)
+```
+
+---
+
+## 📄 开源许可证 (License)
+
+本项目基于 [MIT License](LICENSE) 开源，欢迎自由用于各类整合包制作、魔改发布与二次开发！
