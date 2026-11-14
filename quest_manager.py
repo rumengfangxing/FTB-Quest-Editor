@@ -33,6 +33,30 @@ def find_quests_dir(start_dir: Optional[str] = None) -> str:
     return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "config", "ftbquests", "quests"))
 
 
+def strip_internal_marks(obj: Any) -> Any:
+    """
+    递归剔除工具内部临时字段（键名以 '_' 开头），返回可用于写盘的新结构。
+
+    ⚠️ 为什么必须递归（2026-11-14 端到端校验发现的 P0 级缺陷）：
+      原先 save_chapter / save_reward_table 只剥离**顶层** '_' 键，但工程内部还会
+      往嵌套结构里注入缓存字段：
+        - _enrich_quest_rewards() → quests[i].rewards[j]._table_title / _table_icon
+                                    / _table_hex / _table_loot_size
+        - get_all_quests_index()  → quests[i]._chapter_key
+      这些字段会随「保存到文件」被直接写进 .snbt 任务文件，污染整合包配置。
+      已在真实任务书（18 章 / 10 奖励表）上验证：修复前每章会多出数条 _table_* 行。
+    """
+    if isinstance(obj, dict):
+        return {
+            k: strip_internal_marks(v)
+            for k, v in obj.items()
+            if not (isinstance(k, str) and k.startswith("_"))
+        }
+    if isinstance(obj, list):
+        return [strip_internal_marks(v) for v in obj]
+    return obj
+
+
 class QuestManager:
     def __init__(self, quests_dir: Optional[str] = None):
         self.quests_dir = os.path.abspath(find_quests_dir(quests_dir) if quests_dir else find_quests_dir())
@@ -201,11 +225,8 @@ class QuestManager:
         clean_key = table_key.lower().replace(".snbt", "")
         fp = os.path.join(self.rewards_dir, f"{clean_key}.snbt")
 
-        # 剥离内部临时标记
-        to_save = {}
-        for k, v in data.items():
-            if not k.startswith("_"):
-                to_save[k] = v
+        # 剥离内部临时标记（必须递归：rewards[] 内还有 _table_* 缓存字段）
+        to_save = strip_internal_marks(data)
 
         try:
             if create_backup and os.path.exists(fp):
@@ -339,11 +360,8 @@ class QuestManager:
         if not fp:
             fp = os.path.join(self.chapters_dir, f"{chapter_key}.snbt")
 
-        # 剥离内部临时标记
-        to_save = {}
-        for k, v in ch.items():
-            if not k.startswith("_"):
-                to_save[k] = v
+        # 剥离内部临时标记（必须递归：quests[].rewards[] 内还有 _table_* 与 _chapter_key）
+        to_save = strip_internal_marks(ch)
 
         try:
             # 自动备份原文件

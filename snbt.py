@@ -5,22 +5,75 @@ FTB Quests 专用 SNBT (Stringified NBT) 解析与序列化引擎
 完全保留数据类型（如 0.0d 浮点数、1739313601983776999L 长整型、1b 字节型、布尔值等）。
 """
 
+import math
 import re
 from typing import Any, Union, Dict, List
 
-# 浮点数标记类，确保写回 SNBT 时带有 'd' 后缀
-class SNBTDouble(float):
-    def __repr__(self):
-        return f"SNBTDouble({super().__repr__()})"
 
-# 长整型标记类，确保写回 SNBT 时带有 'L' 后缀
-class SNBTLong(int):
+# ==============================================================================
+# SNBT 数值类型标记类
+# ------------------------------------------------------------------------------
+# 这些类只承担「类型标签」职责：数值语义完全等同 int / float，仅用于在写回时
+# 补上 SNBT 的类型后缀（d / f / L / b / s）。
+#
+# ⚠️ 硬约束（2026-10-20 测试报告 P0-1 的教训）：
+#   绝不能让 __repr__ / __str__ 污染 f-string 输出。一旦 __repr__ 返回
+#   "SNBTLong(123)" 这种调试文本，serialize() 里的 f"{val}L" 就会写出
+#   `SNBTLong(123)L` 这种非法 token，导致整章任务文件损坏、游戏无法加载。
+#   双保险：①__str__ 返回干净数值文本；②serialize() 一律显式 int()/float()
+#   取值，永不依赖标记类的 __format__。
+# ==============================================================================
+
+class SNBTDouble(float):
+    __slots__ = ()
+
+    def __str__(self):
+        return float.__repr__(self)
+
     def __repr__(self):
-        return f"SNBTLong({super().__repr__()})"
+        return f"SNBTDouble({float.__repr__(self)})"
+
+
+class SNBTFloat(float):
+    """Java float 字面量 (1.5f) 标记类"""
+    __slots__ = ()
+
+    def __str__(self):
+        return float.__repr__(self)
+
+    def __repr__(self):
+        return f"SNBTFloat({float.__repr__(self)})"
+
+
+class SNBTLong(int):
+    __slots__ = ()
+
+    def __str__(self):
+        return int.__repr__(self)
+
+    def __repr__(self):
+        return f"SNBTLong({int.__repr__(self)})"
+
 
 class SNBTByte(int):
+    __slots__ = ()
+
+    def __str__(self):
+        return int.__repr__(self)
+
     def __repr__(self):
-        return f"SNBTByte({super().__repr__()})"
+        return f"SNBTByte({int.__repr__(self)})"
+
+
+class SNBTShort(int):
+    """Java short 字面量 (32767s) 标记类"""
+    __slots__ = ()
+
+    def __str__(self):
+        return int.__repr__(self)
+
+    def __repr__(self):
+        return f"SNBTShort({int.__repr__(self)})"
 
 
 class SNBTParser:
@@ -72,6 +125,18 @@ class SNBTParser:
                     elif nc == '"': res.append('"')
                     elif nc == '\'': res.append('\'')
                     elif nc == '\\': res.append('\\')
+                    elif nc == 'u':
+                        # Java 风格 Unicode 转义 \uXXXX（2026-10-20 报告 P1-1）
+                        # 不处理会把 "\u00e9" 解析成字面量 "u00e9"，保存后不可恢复
+                        if self.pos + 4 < self.n:
+                            hex4 = self.buf[self.pos + 1:self.pos + 5]
+                            try:
+                                res.append(chr(int(hex4, 16)))
+                                self.pos += 4
+                            except ValueError:
+                                res.append(nc)
+                        else:
+                            res.append(nc)
                     else: res.append(nc)
             elif c == quote_char:
                 self.pos += 1  # 跳过右引号
@@ -103,7 +168,7 @@ class SNBTParser:
                 try: return SNBTDouble(num_part)
                 except ValueError: pass
             elif last == 'f':
-                try: return float(num_part)
+                try: return SNBTFloat(num_part)
                 except ValueError: pass
             elif last == 'l':
                 try: return SNBTLong(num_part)
@@ -112,7 +177,7 @@ class SNBTParser:
                 try: return SNBTByte(num_part)
                 except ValueError: pass
             elif last == 's':
-                try: return int(num_part)
+                try: return SNBTShort(num_part)
                 except ValueError: pass
 
         # 普通整型或浮点数
@@ -201,26 +266,44 @@ def escape_str(s: str) -> str:
     return f'"{s}"'
 
 
+def _fmt_float(val: float) -> str:
+    """
+    float 的最短无损往返文本。
+
+    Python 3 的 repr(float) 保证 float(repr(x)) == x，因此用它替代原先的
+    f"{val:.4f}"（会把 2.0357142857142705 截成 2.0357、把 1e-10 直接归零）。
+    见 2026-10-20 测试报告 P0-2 / P1-2。
+    """
+    f = float(val)
+    if not math.isfinite(f):
+        # SNBT/Java 无法表示 inf / nan。宁可让保存失败，也不写出非法 token 让游戏加载崩掉。
+        raise ValueError(f"SNBT 无法序列化非有限浮点数: {val!r}")
+    s = repr(f)
+    if '.' not in s and 'e' not in s and 'E' not in s:
+        s += ".0"
+    return s
+
+
 def serialize(val: Any, indent: int = 0, inline: bool = False) -> str:
     tab = "\t" * indent
     if val is None:
         return "null"
     if isinstance(val, bool):
         return "true" if val else "false"
+    # 数值分支一律显式取基类值（int() / float()），
+    # 不复用标记类的 __format__，从根上杜绝 P0-1 的 `SNBTLong(123)L` 回归。
     if isinstance(val, SNBTLong):
-        return f"{val}L"
+        return f"{int(val)}L"
     if isinstance(val, SNBTByte):
-        return f"{val}b"
+        return f"{int(val)}b"
+    if isinstance(val, SNBTShort):
+        return f"{int(val)}s"
+    if isinstance(val, SNBTFloat):
+        return f"{_fmt_float(val)}f"
     if isinstance(val, SNBTDouble):
-        s = f"{val:.4f}".rstrip('0').rstrip('.')
-        if '.' not in s:
-            s += ".0"
-        return f"{s}d"
+        return f"{_fmt_float(val)}d"
     if isinstance(val, float):
-        s = f"{val:.4f}".rstrip('0').rstrip('.')
-        if '.' not in s:
-            s += ".0"
-        return f"{s}d"
+        return f"{_fmt_float(val)}d"
     if isinstance(val, int):
         if val > 2147483647 or val < -2147483648:
             return f"{val}L"

@@ -329,7 +329,11 @@ class ChapterRenderer:
             else:
                 draw.ellipse([qx - half, qy - half, qx + half, qy + half], outline=(82, 87, 107, 255), width=max(1, int(2 * scale)))
 
-            # D. FTB Quests 状态角标 (左上角隐藏眼睛 👁️, 右下角锁定锁头 🔒)
+            # D. FTB Quests 状态角标 (左上角隐藏眼睛 👁️)
+            # ⚠️ 曾经这里还画过"右下角锁头 🔒 = 有前置依赖"，已于 2026-11-14 移除：
+            #    FTB Quests 里「有前置依赖」≠「已锁定」，锁是玩家进度状态，离线渲染无从得知，
+            #    文件里也没有该信息，结果导出的图满屏是锁，严重误导阅读（见 2026-10-20 报告 P2-2）。
+            #    真正的「隐藏」属性由下面的 hide / invisible / hide_until_deps_visible 正确表达。
             badge_size = max(10, int(14 * scale))
             if q.get("hide") or q.get("invisible") or q.get("hide_until_deps_visible"):
                 eye_bytes = self.ext.resolve_texture("ftbquests:textures/gui/hidden.png")
@@ -338,16 +342,6 @@ class ChapterRenderer:
                         eye_im = Image.open(io.BytesIO(eye_bytes)).convert("RGBA")
                         eye_im = eye_im.resize((badge_size, badge_size), Image.Resampling.NEAREST)
                         canvas.alpha_composite(eye_im, (int(qx - half), int(qy - half)))
-                    except Exception:
-                        pass
-
-            if q.get("dependencies"):
-                lock_bytes = self.ext.resolve_texture("ftbquests:textures/gui/quest_locked.png")
-                if lock_bytes:
-                    try:
-                        lock_im = Image.open(io.BytesIO(lock_bytes)).convert("RGBA")
-                        lock_im = lock_im.resize((badge_size, badge_size), Image.Resampling.NEAREST)
-                        canvas.alpha_composite(lock_im, (int(qx + half - badge_size), int(qy + half - badge_size)))
                     except Exception:
                         pass
 

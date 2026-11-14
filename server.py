@@ -99,6 +99,15 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
         if "404" in format % args or "500" in format % args:
             super().log_message(format, *args)
 
+    def _send_json(self, status: int, payload: dict):
+        """统一 JSON 响应，杜绝 404 返回空 body 的情况（2026-10-20 报告 P3-2）"""
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         parsed_url = urllib.parse.urlparse(self.path)
         path = parsed_url.path
@@ -188,8 +197,7 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
                     self.end_headers()
                     self.wfile.write(data)
                     return
-            self.send_response(404)
-            self.end_headers()
+            self._send_json(404, {"success": False, "error": f"材质不存在: {tex_id}"})
             return
 
         elif path == "/api/shape":
@@ -240,10 +248,24 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
             import io
             from chapter_renderer import get_renderer
             ch_key = query.get("chapter", [""])[0]
+
+            # scale 参数校验（2026-10-20 报告 P2-3）：
+            # 原先非法值静默回退 2.0、且 0 / 负数 / 9999 全部放行，可能产出空图或 OOM。
+            raw_scale = query.get("scale", ["2.0"])[0]
             try:
-                scale = float(query.get("scale", [2.0])[0])
-            except ValueError:
-                scale = 2.0
+                scale = float(raw_scale)
+            except (TypeError, ValueError):
+                self._send_json(400, {
+                    "success": False,
+                    "error": f"非法 scale 参数: {raw_scale!r}，需为 0.25 ~ 4 之间的数字",
+                })
+                return
+            if not (0.25 <= scale <= 4.0):
+                self._send_json(400, {
+                    "success": False,
+                    "error": f"scale 超出允许范围 0.25 ~ 4: {scale}",
+                })
+                return
 
             if ch_key and ch_key in qm.chapters:
                 renderer = get_renderer()
@@ -268,8 +290,7 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
                     self.end_headers()
                     self.wfile.write(data)
                     return
-            self.send_response(404)
-            self.end_headers()
+            self._send_json(404, {"success": False, "error": f"章节不存在或渲染失败: {ch_key}"})
             return
 
         elif path == "/api/export_html":
@@ -518,28 +539,40 @@ def export_standalone_html(output_file: Optional[str] = None) -> str:
 
 def start_server(port=8520, open_browser=True):
     total_quests = sum(len(ch.get("quests", [])) for ch in qm.chapters.values())
-    while port < 8540:
+    # 端口占用时顺延重试。
+    # ⚠️ 原实现写作 `while port < 8540`，当 --port 传入 ≥ 8540（README 示例中的 8888 就是）
+    #    循环条件直接为假、函数体一次都不执行，进程静默退出 0，看起来像"服务没反应"。
+    #    现改为「从请求端口起顺延最多 20 个」，并在全部失败时明确报错。
+    last_error = None
+    for candidate in range(port, port + 20):
         try:
-            server = HTTPServer(("127.0.0.1", port), QuestEditorHandler)
-            url = f"http://127.0.0.1:{port}"
-            print("=" * 68)
-            print("  📖 FTB Quests 任务书高保真渲染与编辑器已启动！")
-            print(f"  🔗 浏览器访问入口: {url}")
-            print(f"  📦 当前整合包: 《{qm.pack_name}》 ({qm.pack_root})")
-            print(f"  📂 监控任务目录: {qm.quests_dir}")
-            print(f"  📊 统计: {len(qm.chapters)} 章节 | {total_quests} 任务 | {len(qm.groups)} 分组 | {len(qm.reward_tables)} 奖励表")
-            print("  🎨 实际游戏贴图实时渲染引擎: [已就绪]")
-            print("  ⭐ 支持在网页中实时拖拽对齐、网格吸附、保存写回 SNBT、热切换整合包")
-            print("  按 Ctrl+C 可停止服务")
-            print("=" * 68)
+            server = HTTPServer(("127.0.0.1", candidate), QuestEditorHandler)
+        except OSError as e:
+            last_error = e
+            continue
 
-            if open_browser:
-                webbrowser.open(url)
+        url = f"http://127.0.0.1:{candidate}"
+        if candidate != port:
+            print(f"[!] 端口 {port} 被占用，已顺延至 {candidate}")
+        print("=" * 68)
+        print("  📖 FTB Quests 任务书高保真渲染与编辑器已启动！")
+        print(f"  🔗 浏览器访问入口: {url}")
+        print(f"  📦 当前整合包: 《{qm.pack_name}》 ({qm.pack_root})")
+        print(f"  📂 监控任务目录: {qm.quests_dir}")
+        print(f"  📊 统计: {len(qm.chapters)} 章节 | {total_quests} 任务 | {len(qm.groups)} 分组 | {len(qm.reward_tables)} 奖励表")
+        print("  🎨 实际游戏贴图实时渲染引擎: [已就绪]")
+        print("  ⭐ 支持在网页中实时拖拽对齐、网格吸附、保存写回 SNBT、热切换整合包")
+        print("  按 Ctrl+C 可停止服务")
+        print("=" * 68)
 
-            server.serve_forever()
-            break
-        except OSError:
-            port += 1
+        if open_browser:
+            webbrowser.open(url)
+
+        server.serve_forever()
+        return
+
+    print(f"[-] 无法启动服务：端口 {port} ~ {port + 19} 均不可用（{last_error}）")
+    raise SystemExit(1)
 
 
 if __name__ == "__main__":
