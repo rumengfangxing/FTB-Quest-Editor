@@ -135,6 +135,21 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(response_data, ensure_ascii=False).encode("utf-8"))
             return
 
+        elif path == "/api/addons":
+            # 附属模组数据：字段级 + 目录级自动发现（不绑定任何具体附属）
+            qm.load_all()
+            try:
+                from addon_data import collect_addon_data
+            except ImportError:
+                from .addon_data import collect_addon_data
+            res = collect_addon_data(qm.quests_dir, qm.chapters, qm.data)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(json.dumps(res, ensure_ascii=False).encode("utf-8"))
+            return
+
         elif path == "/api/current_pack":
             total_quests = sum(len(ch.get("quests", [])) for ch in qm.chapters.values())
             res = {

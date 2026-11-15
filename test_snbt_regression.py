@@ -317,6 +317,18 @@ def test_pack_roundtrip(pack_root):
         print(f"    - 保存章节 {saved} / 奖励表 {saved_rewards} / 根级文件 {saved_roots}")
         print(f"    - 章节 {len(qm.chapters)} 个，奖励表 {len(qm.reward_tables)} 个")
 
+        # 附属数据目录（如 quest_clusters/）：本工具只读，绝不写回。
+        # 单独统计，下面用「逐字节未改动」来断言，而不是要求 .bak。
+        try:
+            from addon_data import discover_data_dirs
+            addon_dirs = discover_data_dirs(dst)
+        except Exception:  # noqa: BLE001
+            addon_dirs = []
+
+        def _in_addon(rel_path: str) -> bool:
+            first = rel_path.replace("\\", "/").split("/")[0]
+            return first in addon_dirs
+
         for rel, raw_src in sorted(originals.items()):
             fp = os.path.join(dst, rel)
             if not os.path.exists(fp):
@@ -324,6 +336,11 @@ def test_pack_roundtrip(pack_root):
                 continue
             with open(fp, "r", encoding="utf-8") as f:
                 raw_dst = f.read()
+
+            # ⓪ 附属数据文件：必须**原封不动**（本工具不拥有这些格式）
+            if _in_addon(rel):
+                check(raw_dst == raw_src, f"附属数据未被改动: {rel}")
+                continue
 
             # ① 无类型标记泄漏（P0-1 的直接验收）
             m = MARKER_RE.search(raw_dst)

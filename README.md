@@ -119,6 +119,8 @@ python ftb_quest_tool.py --pack <路径> align <章节ID> left --quests 178E3EB6
 FTB-Quest-Editor/
 ├── snbt.py               # FTB 原生 SNBT 读写解析与序列化引擎 (保留 0.0d, L, b 类型标记)
 ├── quest_manager.py      # 任务数据聚合管理、对齐运算、完整性诊断引擎
+├── addon_data.py         # 附属模组数据通用发现层 (字段级 + 目录级，不认识任何具体模组)
+├── test_addon_data.py    # addon_data 回归测试 (31 项断言，纯临时目录，不碰真实整合包)
 ├── texture_extractor.py  # 整合包真实贴图与 3D 等轴测方块模型提取引擎 (多源扫描与按包隔离缓存)
 ├── chapter_renderer.py   # 章节离线高清渲染与 PNG 导出引擎 (Pillow 重绘、多帧动图首帧提取)
 ├── server.py             # 本地 HTTP 服务、动态热切换整合包 API、离线 HTML 打包器
@@ -137,3 +139,43 @@ FTB-Quest-Editor/
 ## 📄 开源许可证 (License)
 
 本项目基于 [MIT License](LICENSE) 开源，欢迎自由用于各类整合包制作、魔改发布与二次开发！
+
+---
+
+## 🧩 附属模组数据（通用，不认识任何具体附属）
+
+FTB Quests 生态里附属模组众多（Quest Enhance、Quest Clusters、Various Titles…），
+它们的任务书数据形态**只有两种**。`addon_data.py` 对两种都做**结构发现**：
+
+| 形态 | 例子 | 发现方式 |
+|---|---|---|
+| 往章节 / `data.snbt` 塞自定义顶层字段 | `quest_enhance_decorative_lines` | 用「FTB Quests 原生字段白名单」做**差集** |
+| 在 `config/ftbquests/quests/` 下开自己子目录 | `quest_clusters/editor/book.snbt` | 认**非标准子目录** |
+
+关键点：**代码里没有"我认识哪些模组"的名单**。新附属出现时零改动即可被发现。
+
+### 三条设计约束
+
+1. **只读**。附属数据格式归各附属所有，本工具**不写回、不生成 .bak**。
+   回归测试里有一条断言专门守着它：附属文件必须**逐字节未改动**。
+2. **不猜前缀归属**。字段名里没有可靠分隔符界定 modid（`quest_enhance` 自带下划线，
+   按首段切会变成 `quest`；按末段切会把同模组字段拆散）。所以只认证据：
+   **≥2 个字段共享某前缀才成组**，孤立的归入 `_other`。宁可少分组，也不混淆。
+3. **坏文件不炸**。宽容解析器会把畸形文件"解析"成无意义结构，
+   所以有 `_looks_like_snbt()` 做结构前置校验（首字符 + 括号配平），不合格记入 `errors`。
+
+### 接口
+
+```
+GET /api/addons
+```
+返回 `{fields:{prefixes,chapters,total_hits}, data_fields, dirs, summary}`。
+
+自检：
+```bash
+python test_addon_data.py      # 31 项断言，纯临时目录
+```
+
+> ⚠️ 顺带修复的解析器死循环（P0）：`parse_compound` / `parse_collection` 的循环
+> 可能**不推进 pos**（`read_word()` 遇非法字符返回空串且不移动），遇到畸形输入会
+> **无限循环**。现已加"本轮必须前进"的守卫。主回归 208 项断言仍全通过。

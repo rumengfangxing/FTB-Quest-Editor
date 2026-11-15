@@ -217,6 +217,11 @@ class SNBTParser:
                 self.pos += 1
                 break
 
+            # ⚠️ 死循环防护（P0）：本轮必须推进 pos。
+            #    否则遇到畸形输入（如 "{ this is not snbt ]]"）会永久卡住 ——
+            #    场景：read_word() 遇到非法字符直接返回空串且不移动 pos。
+            _guard = self.pos
+
             # 读取键
             c = self.buf[self.pos]
             if c in ('"', "'"):
@@ -230,6 +235,10 @@ class SNBTParser:
 
             val = self.parse_value()
             res[key] = val
+
+            if self.pos == _guard:
+                # 无法前进：当前字符不是合法 SNBT，跳过它继续，避免死循环
+                self.pos += 1
         return res
 
     def parse_collection(self) -> List[Any]:
@@ -248,8 +257,12 @@ class SNBTParser:
                 self.pos += 1
                 break
 
+            # ⚠️ 死循环防护（P0）：同上，本轮必须推进 pos
+            _guard = self.pos
             val = self.parse_value()
             res.append(val)
+            if self.pos == _guard:
+                self.pos += 1
         return res
 
 
