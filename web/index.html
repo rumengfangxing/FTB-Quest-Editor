@@ -963,9 +963,12 @@
     }
 
     async function loadAllData() {
+      const controller = new AbortController();
+      const timerId = setTimeout(() => controller.abort(), 12000);
       try {
-        const resp = await fetch('/api/quests');
-        if (!resp.ok) throw new Error('API 请求失败');
+        const resp = await fetch('/api/quests', { signal: controller.signal });
+        clearTimeout(timerId);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         allData = await resp.json();
         updatePackDisplay();
         renderSidebar();
@@ -985,7 +988,14 @@
         }
         showToast(`任务书已就绪: 《${allData.pack_name}》`);
       } catch (e) {
-        console.error('加载失败，使用内嵌示例或等待重试:', e);
+        clearTimeout(timerId);
+        console.error('加载任务书失败:', e);
+        const msg = e.name === 'AbortError' ? '后端响应超时（12秒）' : (e.message || '连接失败');
+        const subEl = document.getElementById('pack-subtitle');
+        if (subEl) {
+          subEl.innerHTML = `<span style="color:#ff5c6c;">⚠️ ${msg}</span> <a href="javascript:void(0)" onclick="loadAllData()" style="color:#5c85ff;text-decoration:underline;margin-left:6px;">点击重试</a>`;
+        }
+        showToast(`❌ 无法连接本地后端：${msg}，请检查终端服务后点击重试`);
       }
     }
 
