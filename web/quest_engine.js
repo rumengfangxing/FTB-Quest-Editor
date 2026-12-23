@@ -409,7 +409,7 @@
   // 5. 计算当前章节可见性、任务集折叠成员与几何包围盒
   // ---------------------------------------------------------------------------
   function computeChapterLayoutState() {
-    const ch = (window.allData.chapters && window.allData.chapters[currentChapterKey]) || {};
+    const ch = (window.allData && window.allData.chapters && window.allData.chapters[currentChapterKey]) || {};
     const clusters = getChapterClusters(currentChapterKey);
     const hiddenByCluster = new Set();
     const memberToCollapsedCluster = new Map(); // memberId -> cluster
@@ -604,7 +604,7 @@
     }
 
     // 7. 绘制可见任务节点与 Quest Links
-    const defaultShape = (ch.default_quest_shape || (window.allData.data && window.allData.data.default_quest_shape) || 'circle').toLowerCase();
+    const defaultShape = (ch.default_quest_shape || (window.allData && window.allData.data && window.allData.data.default_quest_shape) || 'circle').toLowerCase();
     state.visibleQuests.forEach(q => drawGameFaithfulQuestNode(q, ch, defaultShape, false));
     state.visibleLinks.forEach(ql => drawQuestLinkNode(ql, ch, defaultShape));
 
