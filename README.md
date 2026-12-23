@@ -179,3 +179,57 @@ python test_addon_data.py      # 31 项断言，纯临时目录
 > ⚠️ 顺带修复的解析器死循环（P0）：`parse_compound` / `parse_collection` 的循环
 > 可能**不推进 pos**（`read_word()` 遇非法字符返回空串且不移动），遇到畸形输入会
 > **无限循环**。现已加"本轮必须前进"的守卫。主回归 208 项断言仍全通过。
+
+---
+
+## 🧩 Quest Clusters（任务集）完整适配 & 实机高保真离线 HTML
+
+本项目已对照 [`FTBTeam/FTB-Quests (1.20.1/main)`](https://github.com/FTBTeam/FTB-Quests) 与 [`rianfalltwilight-lab/quest-clusters`](https://github.com/rianfalltwilight-lab/quest-clusters) 源码完成完整适配：
+
+- **Quest Clusters 全量读写与渲染 (`quest_clusters.py`)**：
+  - 支持 `quest_clusters/<chapter>.snbt` 折叠任务集（`x/y/width/height` 中心坐标映射、ARGB 配色、自定义 `style`、成员隐藏与展开外框）。
+  - 支持折叠态依赖连线自动重定向与合并（`ClusterEdges` 逻辑），以及 `editor/<chapter>.snbt`（章节自定义背景 `background`、章节前置 `prerequisites`、装饰线条 `decorative_lines`、隐藏连线 `hidden_lines`）、`editor/book.snbt`（`sidebar_background`、`line_presets`）。
+  - 支持 `scoring.snbt`（任务计分、里程碑文案、结算页与动态评级预览）与 `limits.snbt`（个人独立进度、重复次数上限、批量提交上限）。
+  - 支持 `quest_clusters:cluster` 任务集目标类型、`quest_enhance:text_v3/v2/text` 画布文字与 `{quest_enhance_table:...}` 描述表格解码。
+- **严格符合游戏实情的离线 HTML 导出 (`web/quest_engine.js`)**：
+  - 内置 **「🎮 实机模拟模式」** 与 **「🛠️ 作者全览模式」** 一键切换（离线导出的单文件 HTML 默认开启实机模拟）。
+  - 严格复刻 `Quest.isVisible`、`DependencyRequirement`（`all_completed` / `one_completed` / `all_started` / `one_started` / `min_required_dependencies`）、`ProgressionMode`（`linear` / `flexible`）、`hide_until_deps_complete`、`hide_until_deps_visible`、`invisible`、`hide_text_until_complete`、`quest_links`、`images`（`order`/`corner`/`dev`/`dependency`）及 `ChapterPrerequisites`。
+  - 完整状态机解析 `&`/`§` 颜色与 `&#RRGGBB` 十六进制色、`{@pagebreak}`、`{image:...}`、`[文本](change_page:ID)` 跨章跳转链接。
+
+---
+
+## 🤖 MCP Server（开放给 AI Agent 直接编辑任务书）
+
+新增零外部依赖的标准 **Model Context Protocol (MCP)** stdio 服务端 `mcp_server.py`，可直接接入 **Claude Desktop、Cursor、Antigravity、Windsurf、Cline** 等客户端。
+
+### 客户端配置示例 (`mcpServers`)
+
+```json
+{
+  "mcpServers": {
+    "ftb-quest-editor": {
+      "command": "python",
+      "args": [
+        "D:/path/to/FTB-Quest-Editor/mcp_server.py",
+        "--pack",
+        "D:/Minecraft/.minecraft/versions/MyModpack"
+      ]
+    }
+  }
+}
+```
+
+### 已开放核心 MCP 工具（共 23 个）
+- **整合包与检索**：`switch_pack`、`get_pack_info`、`list_chapters`、`get_chapter`、`search_quests`、`get_quest`、`list_reward_tables`、`validate_pack`
+- **任务与章节 CRUD**：`create_quest`、`update_quest`、`delete_quest`、`move_quests`、`align_quests`、`manage_dependencies`、`create_chapter`、`update_chapter`
+- **Quest Clusters 任务集编辑**：`get_quest_clusters_overview`、`upsert_cluster`、`delete_cluster`、`set_cluster_members`、`update_editor_extras`、`update_scoring`、`update_limits`
+- **离线导出**：`export_offline_html`
+
+### 全部自检测试
+
+```bash
+python test_snbt_regression.py   # 81 项 SNBT 类型保真断言
+python test_addon_data.py        # 31 项通用附属发现断言
+python test_quest_clusters.py    # 25 项 Quest Clusters 读写/解码/校验断言
+python test_mcp_server.py        # 41 项 MCP 协议与端到端编辑/导出断言
+```

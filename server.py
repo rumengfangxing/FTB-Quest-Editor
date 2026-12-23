@@ -2,10 +2,12 @@
 """
 FTB Quests 本地可视化服务与 API 引擎
 纯 Python 标准库编写，无需额外 pip 依赖。
-支持实时浏览器渲染、游戏贴图动态解析输出、SNBT 双向保存回写、独立单文件 HTML 导出。
+支持实时浏览器渲染、Quest Clusters (任务集) 完整读写与渲染、游戏贴图动态解析输出、
+SNBT 双向保存回写、严格符合游戏实情的独立单文件离线 HTML 导出。
 """
 
 import os
+import re
 import sys
 import json
 import base64
@@ -30,6 +32,7 @@ from chapter_renderer import get_renderer, reset_renderer
 
 CONFIG_FILE = os.path.join(SCRIPT_DIR, ".editor_config.json")
 WEB_DIR = os.path.join(SCRIPT_DIR, "web")
+INLINE_IMG_RE = re.compile(r"\{image:([^\s}]+)")
 
 
 def load_saved_pack_root() -> Optional[str]:
@@ -78,9 +81,10 @@ def set_active_pack(pack_path: Optional[str] = None) -> bool:
         extractor = reset_extractor(qm.pack_root)
         reset_renderer(qm)
         save_pack_root(qm.pack_root)
+        total_clusters = sum(len(d.get("clusters", [])) for d in qm.clusters_manager.chapter_clusters.values())
         print(f"[+] 当前已激活整合包: 《{qm.pack_name}》 (路径: {qm.pack_root})")
         print(f"    - 任务目录: {qm.quests_dir}")
-        print(f"    - 章节数: {len(qm.chapters)}, 分组数: {len(qm.groups)}, 奖励表: {len(qm.reward_tables)}")
+        print(f"    - 章节数: {len(qm.chapters)}, 分组数: {len(qm.groups)}, 奖励表: {len(qm.reward_tables)}, 任务集: {total_clusters}")
         return True
     except Exception as e:
         print(f"[-] 激活整合包失败: {e}")
@@ -95,12 +99,11 @@ if not _saved or not set_active_pack(_saved):
 
 class QuestEditorHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
-        # 简化日志，避免控制台刷屏
         if "404" in format % args or "500" in format % args:
             super().log_message(format, *args)
 
     def _send_json(self, status: int, payload: dict):
-        """统一 JSON 响应，杜绝 404 返回空 body 的情况（2026-10-20 报告 P3-2）"""
+        """统一 JSON 响应"""
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -108,13 +111,17 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _read_json_body(self) -> dict:
+        content_length = int(self.headers.get("Content-Length", 0))
+        post_data = self.rfile.read(content_length).decode("utf-8")
+        return json.loads(post_data)
+
     def do_GET(self):
         parsed_url = urllib.parse.urlparse(self.path)
         path = parsed_url.path
         query = urllib.parse.parse_qs(parsed_url.query)
 
         if path == "/api/quests":
-            # 每次请求重新自盘读取，确保获取 AI 或外部工具的最新改动
             qm.load_all()
             total_quests = sum(len(ch.get("quests", [])) for ch in qm.chapters.values())
             response_data = {
@@ -126,32 +133,30 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
                 "data": qm.data,
                 "groups": qm.groups,
                 "chapters": qm.chapters,
-                "reward_tables": qm.reward_tables
+                "reward_tables": qm.reward_tables,
+                "quest_clusters": qm.clusters_manager.to_payload(qm.chapters),
             }
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.end_headers()
-            self.wfile.write(json.dumps(response_data, ensure_ascii=False).encode("utf-8"))
+            self._send_json(200, response_data)
             return
 
         elif path == "/api/addons":
-            # 附属模组数据：字段级 + 目录级自动发现（不绑定任何具体附属）
             qm.load_all()
             try:
                 from addon_data import collect_addon_data
             except ImportError:
                 from .addon_data import collect_addon_data
             res = collect_addon_data(qm.quests_dir, qm.chapters, qm.data)
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.end_headers()
-            self.wfile.write(json.dumps(res, ensure_ascii=False).encode("utf-8"))
+            self._send_json(200, res)
+            return
+
+        elif path == "/api/quest_clusters":
+            qm.load_all()
+            self._send_json(200, qm.clusters_manager.to_payload(qm.chapters))
             return
 
         elif path == "/api/current_pack":
             total_quests = sum(len(ch.get("quests", [])) for ch in qm.chapters.values())
+            total_clusters = sum(len(d.get("clusters", [])) for d in qm.clusters_manager.chapter_clusters.values())
             res = {
                 "pack_name": qm.pack_name,
                 "pack_path": qm.pack_root,
@@ -159,13 +164,10 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
                 "chapters_count": len(qm.chapters),
                 "quests_count": total_quests,
                 "groups_count": len(qm.groups),
-                "reward_tables_count": len(qm.reward_tables)
+                "reward_tables_count": len(qm.reward_tables),
+                "clusters_count": total_clusters,
             }
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.end_headers()
-            self.wfile.write(json.dumps(res, ensure_ascii=False).encode("utf-8"))
+            self._send_json(200, res)
             return
 
         elif path == "/api/reward_tables":
@@ -182,22 +184,15 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
             table_id = query.get("id", [""])[0]
             table = qm.get_reward_table(table_id)
             if table:
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-                self.wfile.write(json.dumps(table, ensure_ascii=False).encode("utf-8"))
+                self._send_json(200, table)
                 return
-            self.send_response(404)
-            self.end_headers()
+            self._send_json(404, {"success": False, "error": f"奖励表不存在: {table_id}"})
             return
 
         elif path == "/api/validate":
+            qm.load_all()
             val = qm.validate()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(json.dumps(val, ensure_ascii=False).encode("utf-8"))
+            self._send_json(200, val)
             return
 
         elif path == "/api/texture":
@@ -247,7 +242,6 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
                             self.end_headers()
                             self.wfile.write(data)
                             return
-            # 回退默认书本
             fallback_data = extractor.resolve_texture("ftbquests:book")
             if fallback_data:
                 self.send_response(200)
@@ -261,11 +255,7 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/export_chapter_image":
             import io
-            from chapter_renderer import get_renderer
             ch_key = query.get("chapter", [""])[0]
-
-            # scale 参数校验（2026-10-20 报告 P2-3）：
-            # 原先非法值静默回退 2.0、且 0 / 负数 / 9999 全部放行，可能产出空图或 OOM。
             raw_scale = query.get("scale", ["2.0"])[0]
             try:
                 scale = float(raw_scale)
@@ -286,7 +276,6 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
                 renderer = get_renderer()
                 img = renderer.render_chapter(ch_key, scale=scale)
                 if img:
-                    # 同时落盘保存到 exports/ 专门子目录
                     export_dir = os.path.join(SCRIPT_DIR, "exports")
                     os.makedirs(export_dir, exist_ok=True)
                     disk_path = os.path.join(export_dir, f"chapter_{ch_key}.png")
@@ -311,18 +300,10 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
         elif path == "/api/export_html":
             try:
                 out_path = export_standalone_html()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-                self.wfile.write(json.dumps({"success": True, "path": out_path}).encode("utf-8"))
+                self._send_json(200, {"success": True, "path": out_path})
                 return
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-                self.wfile.write(json.dumps({"success": False, "error": str(e)}).encode("utf-8"))
+                self._send_json(500, {"success": False, "error": str(e)})
                 return
 
         # 静态网页资源托管
@@ -350,63 +331,104 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
         path = parsed_url.path
 
         if path == "/api/save":
-            content_length = int(self.headers.get("Content-Length", 0))
-            post_data = self.rfile.read(content_length).decode("utf-8")
             try:
-                body = json.loads(post_data)
+                body = self._read_json_body()
                 ch_key = body.get("chapter_key")
                 ch_data = body.get("chapter")
 
                 if ch_key and ch_data:
-                    # 类型恢复：确保坐标 float 带 d 标记
                     for q in ch_data.get("quests", []):
-                        if "x" in q: q["x"] = SNBTDouble(float(q["x"]))
-                        if "y" in q: q["y"] = SNBTDouble(float(q["y"]))
-                        if "size" in q: q["size"] = SNBTDouble(float(q["size"]))
+                        if "x" in q:
+                            q["x"] = SNBTDouble(float(q["x"]))
+                        if "y" in q:
+                            q["y"] = SNBTDouble(float(q["y"]))
+                        if "size" in q:
+                            q["size"] = SNBTDouble(float(q["size"]))
 
                     qm.chapters[ch_key] = ch_data
                     success = qm.save_chapter(ch_key, create_backup=True)
-
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(json.dumps({"success": success}).encode("utf-8"))
+                    self._send_json(200, {"success": success})
                     return
-                else:
-                    raise ValueError("缺少 chapter_key 或 chapter 数据")
+                raise ValueError("缺少 chapter_key 或 chapter 数据")
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"success": False, "error": str(e)}).encode("utf-8"))
+                self._send_json(500, {"success": False, "error": str(e)})
+                return
+
+        elif path == "/api/clusters/save_chapter":
+            try:
+                body = self._read_json_body()
+                ch_key = body.get("chapter_key")
+                clusters = body.get("clusters", [])
+                if not ch_key:
+                    raise ValueError("缺少 chapter_key")
+                file_key = qm.clusters_manager.resolve_chapter_file_key(ch_key, qm.chapters)
+                ch = qm.chapters.get(ch_key)
+                ch_id = str(ch.get("id", file_key)) if ch else file_key
+                ok = qm.clusters_manager.save_chapter_clusters(file_key, clusters, chapter_id=ch_id, create_backup=True)
+                self._send_json(200, {"success": ok, "chapter_file_key": file_key})
+                return
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
+                return
+
+        elif path == "/api/clusters/save_editor":
+            try:
+                body = self._read_json_body()
+                scope = body.get("scope", "chapter")
+                if scope == "book":
+                    ok = qm.clusters_manager.save_editor_book(body.get("data", {}), create_backup=True)
+                    self._send_json(200, {"success": ok})
+                    return
+                ch_key = body.get("chapter_key")
+                if not ch_key:
+                    raise ValueError("缺少 chapter_key")
+                file_key = qm.clusters_manager.resolve_chapter_file_key(ch_key, qm.chapters)
+                ch = qm.chapters.get(ch_key)
+                ch_id = str(ch.get("id", file_key)) if ch else file_key
+                ok = qm.clusters_manager.save_editor_chapter(file_key, body.get("data", {}), chapter_id=ch_id, create_backup=True)
+                self._send_json(200, {"success": ok, "chapter_file_key": file_key})
+                return
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
+                return
+
+        elif path == "/api/clusters/save_scoring":
+            try:
+                body = self._read_json_body()
+                ok = qm.clusters_manager.save_scoring(body.get("scoring", body), create_backup=True)
+                self._send_json(200, {"success": ok})
+                return
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
+                return
+
+        elif path == "/api/clusters/save_limits":
+            try:
+                body = self._read_json_body()
+                ok = qm.clusters_manager.save_limits(body.get("limits", body), create_backup=True)
+                self._send_json(200, {"success": ok})
+                return
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
                 return
 
         elif path == "/api/save_reward_table":
-            content_length = int(self.headers.get("Content-Length", 0))
-            post_data = self.rfile.read(content_length).decode("utf-8")
             try:
-                body = json.loads(post_data)
+                body = self._read_json_body()
                 table_key = body.get("table_key")
                 table_data = body.get("table_data")
                 if table_key and table_data:
                     success = qm.save_reward_table(table_key, table_data, create_backup=True)
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(json.dumps({"success": success}).encode("utf-8"))
+                    self._send_json(200, {"success": success})
                     return
-                else:
-                    raise ValueError("缺少 table_key 或 table_data")
+                raise ValueError("缺少 table_key 或 table_data")
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"success": False, "error": str(e)}).encode("utf-8"))
+                self._send_json(500, {"success": False, "error": str(e)})
+                return
+
         elif path == "/api/switch_pack":
-            content_length = int(self.headers.get("Content-Length", 0))
-            post_data = self.rfile.read(content_length).decode("utf-8")
             try:
-                body = json.loads(post_data)
+                body = self._read_json_body()
                 target_path = body.get("pack_path", "").strip()
                 if not target_path:
                     raise ValueError("请提供整合包路径")
@@ -416,6 +438,7 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
                     raise ValueError(f"未在指定路径下找到任务目录 (需包含 config/ftbquests/quests): {target_path}")
 
                 total_quests = sum(len(ch.get("quests", [])) for ch in qm.chapters.values())
+                total_clusters = sum(len(d.get("clusters", [])) for d in qm.clusters_manager.chapter_clusters.values())
                 res = {
                     "success": True,
                     "pack_name": qm.pack_name,
@@ -424,28 +447,30 @@ class QuestEditorHandler(BaseHTTPRequestHandler):
                     "chapters_count": len(qm.chapters),
                     "quests_count": total_quests,
                     "groups_count": len(qm.groups),
-                    "reward_tables_count": len(qm.reward_tables)
+                    "reward_tables_count": len(qm.reward_tables),
+                    "clusters_count": total_clusters,
                 }
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-                self.wfile.write(json.dumps(res, ensure_ascii=False).encode("utf-8"))
+                self._send_json(200, res)
                 return
             except Exception as e:
-                self.send_response(400)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-                self.wfile.write(json.dumps({"success": False, "error": str(e)}).encode("utf-8"))
+                self._send_json(400, {"success": False, "error": str(e)})
                 return
 
-        self.send_response(404)
-        self.end_headers()
+        self._send_json(404, {"success": False, "error": f"Unknown endpoint: {path}"})
+
+
+def _extract_item_ref(val) -> Optional[str]:
+    if isinstance(val, str) and val.strip():
+        return val.strip()
+    if isinstance(val, dict):
+        it_id = val.get("id")
+        if isinstance(it_id, str) and it_id.strip():
+            return it_id.strip()
+    return None
 
 
 def export_standalone_html(output_file: Optional[str] = None) -> str:
-    """导出内嵌全量数据与真实游戏贴图的离线单文件 HTML，双击即可在任何电脑浏览器离线打开"""
+    """导出内嵌全量数据（含 Quest Clusters）与真实游戏贴图的离线单文件 HTML，双击即可离线高保真浏览与模拟"""
     if not output_file:
         output_file = os.path.join(SCRIPT_DIR, "exports", "quest_preview.html")
     out_path = os.path.abspath(output_file)
@@ -458,6 +483,8 @@ def export_standalone_html(output_file: Optional[str] = None) -> str:
 
     summary_list = qm.get_all_reward_tables_summary()
     total_quests = sum(len(ch.get("quests", [])) for ch in qm.chapters.values())
+    qc_payload = qm.clusters_manager.to_payload(qm.chapters)
+
     embedded_data = {
         "pack_name": qm.pack_name,
         "pack_path": qm.pack_root,
@@ -467,13 +494,23 @@ def export_standalone_html(output_file: Optional[str] = None) -> str:
         "groups": qm.groups,
         "chapters": qm.chapters,
         "reward_tables": qm.reward_tables,
-        "reward_tables_summary": summary_list
+        "reward_tables_summary": summary_list,
+        "quest_clusters": qc_payload,
     }
-    json_str = json.dumps(embedded_data, ensure_ascii=False)
+    json_str = json.dumps(embedded_data, ensure_ascii=False).replace("</", "<\\/")
 
-    # 预提取所有节点边框、底图、任务图标及章节图片为 Base64
-    print(f"[*] 正在提取并内嵌《{qm.pack_name}》全包真实游戏贴图到离线预览文件...")
+    print(f"[*] 正在提取并内嵌《{qm.pack_name}》全包真实游戏贴图与 Quest Clusters 材质到离线预览文件...")
     embedded_textures = {}
+
+    def embed_tex(ref: Optional[str], map_key: Optional[str] = None):
+        if not ref:
+            return
+        key = map_key or f"tex:{ref}"
+        if key in embedded_textures:
+            return
+        b = extractor.resolve_texture(ref)
+        if b:
+            embedded_textures[key] = f"data:image/png;base64,{base64.b64encode(b).decode('ascii')}"
 
     # 1. 形状贴图与 FTB 原版 GUI 材质
     shapes = ["circle", "square", "hexagon", "diamond", "rsquare", "gear", "heart", "octagon", "pentagon"]
@@ -481,72 +518,76 @@ def export_standalone_html(output_file: Optional[str] = None) -> str:
         for k in ["outline", "background"]:
             b = extractor.get_shape_texture_bytes(s, k)
             if b:
-                key = f"shape:{s}:{k}"
-                embedded_textures[key] = f"data:image/png;base64,{base64.b64encode(b).decode('ascii')}"
+                embedded_textures[f"shape:{s}:{k}"] = f"data:image/png;base64,{base64.b64encode(b).decode('ascii')}"
 
-    # 内嵌 FTB 核心背景网格与角标
     gui_keys = [
         ("ftblibrary:textures/gui/background_squares.png", "gui:background_squares"),
         ("ftbquests:textures/gui/quest_locked.png", "gui:locked"),
         ("ftbquests:textures/gui/hidden.png", "gui:hidden"),
-        ("ftbquests:book", "tex:ftbquests:book")
+        ("ftbquests:book", "tex:ftbquests:book"),
     ]
     for tex_path, map_key in gui_keys:
-        b = extractor.resolve_texture(tex_path)
-        if b:
-            embedded_textures[map_key] = f"data:image/png;base64,{base64.b64encode(b).decode('ascii')}"
+        embed_tex(tex_path, map_key)
 
-    # 2. 任务图标与章节大图
+    # 2. 章节图标、任务图标、任务/奖励物品图标、章节大图、描述内嵌 {image:...}
     for ch_key, ch in qm.chapters.items():
+        embed_tex(_extract_item_ref(ch.get("icon")))
         for q in ch.get("quests", []):
             qid = str(q.get("id"))
             b = extractor.get_quest_icon_bytes(q)
             if b:
                 embedded_textures[f"quest:{qid}"] = f"data:image/png;base64,{base64.b64encode(b).decode('ascii')}"
 
+            for t in q.get("tasks", []):
+                if isinstance(t, dict):
+                    embed_tex(_extract_item_ref(t.get("item")))
+                    embed_tex(_extract_item_ref(t.get("icon")))
+            for r in q.get("rewards", []):
+                if isinstance(r, dict):
+                    embed_tex(_extract_item_ref(r.get("item")))
+                    embed_tex(_extract_item_ref(r.get("icon")))
+
+            desc = q.get("description", [])
+            lines = desc if isinstance(desc, list) else [str(desc)]
+            for ln in lines:
+                if isinstance(ln, str) and "{image:" in ln:
+                    for m in INLINE_IMG_RE.finditer(ln):
+                        embed_tex(m.group(1))
+
         for img in ch.get("images", []):
-            img_ref = img.get("image")
-            if img_ref and f"tex:{img_ref}" not in embedded_textures:
-                b = extractor.resolve_texture(img_ref)
-                if b:
-                    embedded_textures[f"tex:{img_ref}"] = f"data:image/png;base64,{base64.b64encode(b).decode('ascii')}"
+            embed_tex(img.get("image"))
 
     # 3. 奖励表图标与掉落物材质预缓存
     for s in summary_list:
-        if s.get("icon") and f"tex:{s['icon']}" not in embedded_textures:
-            b = extractor.resolve_texture(s["icon"])
-            if b:
-                embedded_textures[f"tex:{s['icon']}"] = f"data:image/png;base64,{base64.b64encode(b).decode('ascii')}"
+        embed_tex(_extract_item_ref(s.get("icon")))
         for r in s.get("rewards", []):
-            it = r.get("item")
-            if it and isinstance(it, str) and f"tex:{it}" not in embedded_textures:
-                b = extractor.resolve_texture(it)
-                if b:
-                    embedded_textures[f"tex:{it}"] = f"data:image/png;base64,{base64.b64encode(b).decode('ascii')}"
+            embed_tex(_extract_item_ref(r.get("item")))
 
-    tex_json = json.dumps(embedded_textures, ensure_ascii=False)
+    # 4. Quest Clusters 专属材质（章节背景、侧边栏背景、任务集背景/图标、结算页背景）
+    for ref in qm.clusters_manager.collect_texture_refs():
+        embed_tex(ref)
+
+    tex_json = json.dumps(embedded_textures, ensure_ascii=False).replace("</", "<\\/")
     print(f"[+] 内嵌贴图提取完毕: 共内嵌 {len(embedded_textures)} 张高清游戏贴图")
 
     inject_script = f"""
     <script>
-      // 离线内嵌任务书数据与真实贴图资源
+      window.IS_OFFLINE_EXPORT = true;
       window.EMBEDDED_QUEST_DATA = {json_str};
       window.EMBEDDED_TEXTURES = {tex_json};
-
-      async function loadAllData() {{
-        allData = window.EMBEDDED_QUEST_DATA;
-        updatePackDisplay();
-        renderSidebar();
-        const keys = Object.keys(allData.chapters);
-        const firstValid = keys.find(k => (allData.chapters[k].quests || []).length > 0) || keys[0];
-        if (firstValid) selectChapter(firstValid);
-        showToast('已离线载入全量任务书与真实游戏贴图 (已内嵌 ' + Object.keys(window.EMBEDDED_TEXTURES).length + ' 个材质)');
-      }}
     </script>
     """
-    html_content = html_content.replace("</body>", f"{inject_script}\n</body>")
+    html_content = html_content.replace("</head>", f"{inject_script}\n</head>", 1)
+    engine_js_path = os.path.join(WEB_DIR, "quest_engine.js")
+    if os.path.exists(engine_js_path):
+        with open(engine_js_path, "r", encoding="utf-8") as ef:
+            engine_js = ef.read().replace("</script>", "<\\/script>")
+        html_content = html_content.replace(
+            '<script src="/quest_engine.js"></script>',
+            f"<script>\n{engine_js}\n</script>",
+            1,
+        )
 
-    out_path = os.path.abspath(output_file)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(html_content)
     return out_path
@@ -554,10 +595,7 @@ def export_standalone_html(output_file: Optional[str] = None) -> str:
 
 def start_server(port=8520, open_browser=True):
     total_quests = sum(len(ch.get("quests", [])) for ch in qm.chapters.values())
-    # 端口占用时顺延重试。
-    # ⚠️ 原实现写作 `while port < 8540`，当 --port 传入 ≥ 8540（README 示例中的 8888 就是）
-    #    循环条件直接为假、函数体一次都不执行，进程静默退出 0，看起来像"服务没反应"。
-    #    现改为「从请求端口起顺延最多 20 个」，并在全部失败时明确报错。
+    total_clusters = sum(len(d.get("clusters", [])) for d in qm.clusters_manager.chapter_clusters.values())
     last_error = None
     for candidate in range(port, port + 20):
         try:
@@ -570,13 +608,13 @@ def start_server(port=8520, open_browser=True):
         if candidate != port:
             print(f"[!] 端口 {port} 被占用，已顺延至 {candidate}")
         print("=" * 68)
-        print("  📖 FTB Quests 任务书高保真渲染与编辑器已启动！")
+        print("  📖 FTB Quests + Quest Clusters 任务书高保真渲染与编辑器已启动！")
         print(f"  🔗 浏览器访问入口: {url}")
         print(f"  📦 当前整合包: 《{qm.pack_name}》 ({qm.pack_root})")
         print(f"  📂 监控任务目录: {qm.quests_dir}")
-        print(f"  📊 统计: {len(qm.chapters)} 章节 | {total_quests} 任务 | {len(qm.groups)} 分组 | {len(qm.reward_tables)} 奖励表")
-        print("  🎨 实际游戏贴图实时渲染引擎: [已就绪]")
-        print("  ⭐ 支持在网页中实时拖拽对齐、网格吸附、保存写回 SNBT、热切换整合包")
+        print(f"  📊 统计: {len(qm.chapters)} 章节 | {total_quests} 任务 | {len(qm.groups)} 分组 | {len(qm.reward_tables)} 奖励表 | {total_clusters} 任务集")
+        print("  🎨 实际游戏贴图 & Quest Clusters 渲染引擎: [已就绪]")
+        print("  🤖 MCP Agent 入口: python mcp_server.py --pack \"" + qm.pack_root + "\"")
         print("  按 Ctrl+C 可停止服务")
         print("=" * 68)
 

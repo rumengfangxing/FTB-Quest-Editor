@@ -601,7 +601,7 @@
       <div class="sub" id="pack-subtitle">正在读取整合包...</div>
     </div>
     <div style="padding: 8px 12px; border-bottom: 1px solid var(--border-color); background: #16171d;">
-      <input type="text" id="chapter-search" placeholder="🔍 快速搜索章节..." style="width:100%; background:var(--bg-card); border:1px solid var(--border-color); color:var(--text-main); padding:6px 10px; border-radius:6px; font-size:12px; outline:none;" />
+      <input type="text" id="chapter-search" placeholder="🔍 搜索章节 / 任务 / 任务集..." style="width:100%; background:var(--bg-card); border:1px solid var(--border-color); color:var(--text-main); padding:6px 10px; border-radius:6px; font-size:12px; outline:none;" />
     </div>
     <div class="chapter-list" id="chapter-list-container">
       <!-- 动态加载章节与分组 -->
@@ -647,13 +647,18 @@
       </div>
 
       <div class="tool-group">
-        <button class="btn" onclick="openSwitchPackModal()" title="切换到其他整合包目录">📂 切换整合包</button>
-        <button class="btn" onclick="openRewardTablesModal()" title="查看与编辑全包奖励表 (Reward Tables)">🎁 奖励表管理</button>
-        <button class="btn" onclick="resetView()" title="重置画布视角">🎯 居中归位</button>
-        <button class="btn" onclick="exportChapterImage()" title="导出当前章节高清渲染图 (PNG，并自动保存至 exports/ 子目录)">📷 导出章节图</button>
-        <button class="btn" onclick="exportStandaloneHTML()" title="打包全量任务与贴图为单文件离线 HTML 预览 (保存至 exports/)">📦 导出离线预览</button>
-        <button class="btn success" onclick="saveChanges()" title="将改动写回 SNBT 文件">💾 保存到文件</button>
-        <button class="btn" onclick="loadAllData()" title="从磁盘重新加载">🔄 刷新</button>
+        <button class="btn" id="btn-sim-mode" onclick="toggleSimMode()" title="切换「实机模拟模式」与「作者全览模式」">🛠️ 作者全览</button>
+        <button class="btn" id="btn-reset-sim" style="display:none;" onclick="resetSimProgress()" title="清空模拟完成状态">↺ 重置进度</button>
+        <button class="btn" onclick="toggleAllClusters(true)" title="展开当前章节全部任务集">📂 展开任务集</button>
+        <button class="btn" onclick="toggleAllClusters(false)" title="折叠当前章节全部任务集">📁 折叠任务集</button>
+        <button class="btn" onclick="openScoringModal()" title="查看 Quest Clusters 计分里程碑与旅程结算">🏆 计分结算</button>
+        <button class="btn server-only-btn" onclick="openSwitchPackModal()" title="切换到其他整合包目录">📂 切换整合包</button>
+        <button class="btn" onclick="openRewardTablesModal()" title="查看与编辑全包奖励表 (Reward Tables)">🎁 奖励表</button>
+        <button class="btn" onclick="resetView()" title="重置画布视角">🎯 归位</button>
+        <button class="btn" onclick="exportChapterImage()" title="导出当前章节高清渲染图 (PNG)">📷 导出图</button>
+        <button class="btn server-only-btn" onclick="exportStandaloneHTML()" title="打包全量任务、任务集与贴图为单文件离线 HTML">📦 离线导出</button>
+        <button class="btn success server-only-btn" onclick="saveChanges()" title="将改动写回 SNBT 文件">💾 保存</button>
+        <button class="btn server-only-btn" onclick="loadAllData()" title="从磁盘重新加载">🔄 刷新</button>
       </div>
     </header>
 
@@ -833,8 +838,8 @@
     const container = document.getElementById('canvas-container');
 
     // 缩放基准配置 (与 FTB Quests 源码对齐)
-    const BASE_QUEST_SIZE = 40; // 节点基础像素尺寸
-    const GRID_SPACING = 32;   // 坐标轴间距
+    const BASE_QUEST_SIZE = 38; // 节点基础像素尺寸 (对齐 FTB Quests 24/28 比例)
+    const GRID_SPACING = 44;   // 坐标轴间距 (避免 1.0d 相邻节点重叠)
 
     // =========================================================================
     // 贴图纹理资源管理与缓存引擎 (Texture & Shape Cache)
@@ -2683,5 +2688,6 @@
       loadAllData();
     });
   </script>
+  <script src="/quest_engine.js"></script>
 </body>
 </html>
